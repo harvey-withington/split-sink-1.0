@@ -5,10 +5,11 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { app, errorText, isBusy, type Folder, type Project, type Subfolder } from '../lib/bridge'
   import { t, tn } from '../lib/i18n'
-  import { ancestors, missingFolders, parentOf, pathKey, treeRows, type TreeRow } from '../lib/tree'
+  import { ancestors, fullPath, missingFolders, parentOf, pathKey, treeRows, type TreeRow } from '../lib/tree'
   import { showToast } from '../lib/ui.svelte'
   import DestinationSelect from './DestinationSelect.svelte'
   import FolderStatus from './FolderStatus.svelte'
+  import PathActions from './PathActions.svelte'
   import StatusMark from './StatusMark.svelte'
 
   // A project's folders, each loaded when the one above it is opened, with
@@ -88,7 +89,7 @@
 
   function click(event: MouseEvent, row: TreeRow): void {
     const target = event.target
-    if (target instanceof Element && target.closest('select, .status')) return
+    if (target instanceof Element && target.closest('select, button, .status')) return
     toggle(row)
   }
 
@@ -141,6 +142,7 @@
       <span class="name path">{folder.path}</span>
       {#if folder.status !== 'idle'}<StatusMark status={folder.status} />{/if}
       <DestinationSelect {project} {accounts} path={folder.path} to={folder.to} account={folder.account} />
+      <PathActions path={fullPath(project.root, folder.path)} />
     </div>
     <FolderStatus root={project.root} {folder} missing />
   </div>
@@ -179,6 +181,7 @@
             account={row.route?.account ?? ''}
           />
         {/if}
+        <PathActions path={fullPath(project.root, row.path)} tabbable={row.path === tabStop} />
       </div>
       {#if row.route && hasStatus(row.route)}
         <div class="status"><FolderStatus root={project.root} folder={row.route} /></div>

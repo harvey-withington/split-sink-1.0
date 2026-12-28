@@ -2,6 +2,7 @@
   import { app, type Destination, type Project } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
+  import { fullPath } from '../lib/tree'
   import { attempt, confirmAction } from '../lib/ui.svelte'
 
   interface Props {
@@ -20,7 +21,7 @@
 
   /** GitHub refuses very large files, so ask before they go to git. */
   async function acceptsLargeFiles(): Promise<boolean> {
-    const { large } = await app().Inspect(`${project.root}\\${path.replaceAll('/', '\\')}`, project.root)
+    const { large } = await app().Inspect(fullPath(project.root, path), project.root)
     if (large.length === 0) return true
     return confirmAction({
       title: t('destination.largeTitle', { path }),

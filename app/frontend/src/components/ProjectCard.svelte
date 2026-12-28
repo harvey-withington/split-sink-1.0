@@ -8,6 +8,7 @@
   import { t, tn } from '../lib/i18n'
   import { attempt, confirmAction } from '../lib/ui.svelte'
   import FolderTree from './FolderTree.svelte'
+  import PathActions from './PathActions.svelte'
   import ProblemText from './ProblemText.svelte'
   import SaveVersion from './SaveVersion.svelte'
   import StatusMark from './StatusMark.svelte'
@@ -83,6 +84,7 @@
     >
       <RefreshCw size={15} />
     </button>
+    <PathActions path={project.root} />
   </div>
 
   <div class={['body', { made }]} hidden={!open} {@attach onScreen((now) => (visible = now))}>
@@ -114,7 +116,7 @@
       <SaveVersion root={project.root} folders={project.folders} {active} asked={reveal === 'version'} />
 
       <div class="row between foot">
-        <span class="muted path">{project.root}</span>
+        <span class="muted"><span class="path">{project.root}</span> <PathActions path={project.root} /></span>
         <span class="row">
           {#if busy}<span class="muted">{t('project.forgetBusy')}</span>{/if}
           <button disabled={busy} onclick={forget}>{t('project.forgetEllipsis')}</button>

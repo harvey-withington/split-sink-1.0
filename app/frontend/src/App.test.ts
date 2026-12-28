@@ -87,7 +87,8 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     SetGitIdentity: done(),
     DownloadGit: done(),
     PickFolder: vi.fn(async () => ''),
-    OpenDataFolder: done(),
+    ShowInExplorer: done(),
+    CopyText: done(),
     AddProject: vi.fn(async (folder: string) => folder),
     Subfolders: vi.fn(async (_root: string, path: string) => folders[path] ?? []),
     Inspect: vi.fn(async () => plain),
@@ -158,6 +159,21 @@ test('folders are loaded when opened, and those in a routed folder go with it', 
   expect(raw).toHaveFocus()
   await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
   expect(screen.queryByRole('treeitem', { name: 'raw' })).toBeNull()
+})
+
+test('every folder can be opened in Explorer, and its path copied', async () => {
+  const drafts: Folder = { ...assets, path: 'docs/drafts' }
+  const bindings = start({ ...base, projects: [{ ...video, folders: [drafts] }], request: request('project', root) })
+  const row = within(await screen.findByRole('treeitem', { name: 'drafts' }))
+  await userEvent.click(row.getByRole('button', { name: 'Open D:\\video\\docs\\drafts in Explorer' }))
+  expect(bindings.ShowInExplorer).toHaveBeenCalledWith('D:\\video\\docs\\drafts')
+  await userEvent.click(row.getByRole('button', { name: 'Copy the path D:\\video\\docs\\drafts' }))
+  expect(bindings.CopyText).toHaveBeenCalledWith('D:\\video\\docs\\drafts')
+  expect(await screen.findByText('Path copied.')).toBeVisible()
+  // A click on a button in a row doesn't fold it.
+  const docs = screen.getByRole('treeitem', { name: 'docs' })
+  await userEvent.click(within(docs).getByRole('button', { name: /^Open/ }))
+  expect(docs).toHaveAttribute('aria-expanded', 'true')
 })
 
 test('a destination further down is shown from the start', async () => {
@@ -255,7 +271,8 @@ test('without a Google client, connecting is disabled and says why', async () =>
   await userEvent.click(await button('Settings'))
   await userEvent.click(await screen.findByRole('tab', { name: 'Accounts' }))
   expect(await button('Connect an account…')).toBeDisabled()
-  expect(screen.getByText(/save it as C:\\data\\google-client\.json/)).toBeVisible()
+  expect(screen.getByText(/save it as this file/)).toBeVisible()
+  expect(await button('Open C:\\data\\google-client.json in Explorer')).toBeVisible()
 })
 
 test('disconnecting asks first', async () => {
@@ -310,7 +327,7 @@ test('after a clone, missing folders can be downloaded', async () => {
   expect(await button('Clone')).toBeDisabled()
   await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
   await userEvent.click(await button('Choose…'))
-  expect(await screen.findByText('Project folder:')).toHaveTextContent('D:\\')
+  expect(await screen.findByText(/^Project folder:/)).toHaveTextContent('D:\\')
   emit({ ...base, projects: [cloned] })
   await userEvent.click(await button('Clone'))
   expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')

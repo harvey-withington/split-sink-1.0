@@ -1,8 +1,11 @@
 <script lang="ts">
   import ConnectForm from '../components/ConnectForm.svelte'
+  import PathActions from '../components/PathActions.svelte'
+  import PathLine from '../components/PathLine.svelte'
   import { app, errorText, type AppState, type Destination, type FolderInfo } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
+  import { fullPath } from '../lib/tree'
   import { attempt } from '../lib/ui.svelte'
 
   interface Props {
@@ -71,21 +74,23 @@
 
 <div class="page">
 <h1>{t('syncTo.title')}</h1>
-<p class="path">{folder}</p>
+<PathLine path={folder} />
 
 {#if error}
   <p class="error" role="alert">{error}</p>
 {:else if !info}
   <p class="muted" role="status">{t('syncTo.looking')}</p>
 {:else if info.copyOf}
-  <p>{t('notice.copied', { path: info.root, original: info.copyOf })}</p>
+  <PathLine label={t('notice.copy')} path={info.root} />
+  <PathLine label={t('notice.original')} path={info.copyOf} />
+  <p>{t('notice.copied')}</p>
   <button onclick={() => info && separate(info.root)}>{t('notice.separate')}</button>
 {:else}
   <p class="muted">{size}</p>
 
   <section class="card">
     {#if info.isProject}
-      <p>{t('syncTo.project')} <strong class="path">{info.root}</strong></p>
+      <PathLine label={t('syncTo.project')} path={info.root} />
     {:else}
       <label>
         {t('syncTo.chooseProject')}
@@ -143,7 +148,10 @@
       <p class="error">{tn('syncTo.large', info.large.length)}</p>
       <ul>
         {#each info.large.slice(0, 20) as file (file.path)}
-          <li><span class="path">{file.path}</span> <span class="muted">{formatBytes(file.size)}</span></li>
+          <li>
+            <span class="path">{file.path}</span> <span class="muted">{formatBytes(file.size)}</span>
+            <PathActions path={fullPath(info.root, file.path)} />
+          </li>
         {/each}
       </ul>
     </section>

@@ -19,6 +19,9 @@ export function parentOf(path: string): string {
   return path.slice(0, Math.max(0, path.lastIndexOf('/')))
 }
 
+/** The full Windows path of path, which is from root with forward slashes. */
+export const fullPath = (root: string, path: string) => (path ? `${root}\\${path.replaceAll('/', '\\')}` : root)
+
 /** Every folder above path inside the project, from the top. */
 export function ancestors(path: string): string[] {
   const parent = parentOf(path)

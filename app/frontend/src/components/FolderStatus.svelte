@@ -2,6 +2,7 @@
   import { app, isBusy, type Folder } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
+  import { fullPath } from '../lib/tree'
   import { attempt, confirmAction } from '../lib/ui.svelte'
   import FileList from './FileList.svelte'
   import ProblemText from './ProblemText.svelte'
@@ -16,6 +17,7 @@
 
   let { root, folder, missing = false }: Props = $props()
 
+  const full = $derived(fullPath(root, folder.path))
   const progress = $derived(folder.progress)
   /** Seen to be missing, unless a download is seeing to that. */
   const gone = $derived(missing && !['queued', 'syncing', 'downloading', 'downloaded'].includes(folder.status))
@@ -87,16 +89,16 @@
 {/if}
 
 {#if folder.newer.length > 0}
-  <FileList title={tn('folder.newer', folder.newer.length)} files={folder.newer} />
+  <FileList title={tn('folder.newer', folder.newer.length)} folder={full} files={folder.newer} />
   <button onclick={uploadAnyway}>{t('folder.uploadAnywayEllipsis')}</button>
 {/if}
 
 {#if folder.inUse.length > 0}
-  <FileList title={tn('folder.inUse', folder.inUse.length)} files={folder.inUse} />
+  <FileList title={tn('folder.inUse', folder.inUse.length)} folder={full} files={folder.inUse} />
 {/if}
 
 {#if folder.differs.length > 0}
-  <FileList title={tn('folder.differs', folder.differs.length)} files={folder.differs} />
+  <FileList title={tn('folder.differs', folder.differs.length)} folder={full} files={folder.differs} />
 {/if}
 
 {#if folder.tracked > 0}

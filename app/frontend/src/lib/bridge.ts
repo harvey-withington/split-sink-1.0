@@ -154,7 +154,8 @@ export interface AppBindings {
   SetGitIdentity(name: string, email: string): Promise<void>
   DownloadGit(): Promise<void>
   PickFolder(title: string, dir: string): Promise<string>
-  OpenDataFolder(): Promise<void>
+  ShowInExplorer(path: string): Promise<void>
+  CopyText(text: string): Promise<void>
   AddProject(folder: string): Promise<string>
   Subfolders(root: string, path: string): Promise<Subfolder[]>
   Inspect(folder: string, root: string): Promise<FolderInfo>

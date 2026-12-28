@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PathLine from '../components/PathLine.svelte'
   import { app, type Request } from '../lib/bridge'
   import { t } from '../lib/i18n'
   import { attempt } from '../lib/ui.svelte'
@@ -23,10 +24,13 @@
 <div class="page">
   {#if request.kind === 'copied'}
     <h1>{t('notice.copiedTitle')}</h1>
-    <p>{t('notice.copied', { path: request.path, original: request.detail })}</p>
+    <PathLine label={t('notice.copy')} path={request.path} />
+    <PathLine label={t('notice.original')} path={request.detail} />
+    <p>{t('notice.copied')}</p>
   {:else}
     <h1>{t('notice.notProjectTitle')}</h1>
-    <p>{t('notice.notProject', { path: request.path })}</p>
+    <PathLine path={request.path} />
+    <p>{t('notice.notProject')}</p>
   {/if}
   <div class="row">
     {#if request.kind === 'copied'}

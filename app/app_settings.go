@@ -5,7 +5,6 @@ import (
 	"errors"
 	"log/slog"
 	"os"
-	"os/exec"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -112,6 +111,3 @@ func (a *App) DownloadGit() { runtime.BrowserOpenURL(a.ctx, gitDownload) }
 func (a *App) PickFolder(title, dir string) (string, error) {
 	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title, DefaultDirectory: dir})
 }
-
-// OpenDataFolder shows the app's settings folder in Explorer.
-func (a *App) OpenDataFolder() error { return exec.Command("explorer.exe", a.dir).Start() }

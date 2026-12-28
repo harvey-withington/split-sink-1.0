@@ -2,7 +2,9 @@
   import { app, type Folder, type Version } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
+  import { fullPath } from '../lib/tree'
   import { attempt, showToast } from '../lib/ui.svelte'
+  import PathActions from './PathActions.svelte'
 
   interface Props {
     root: string
@@ -91,6 +93,7 @@
               <span class="muted">{t(`version.${change.kind}`)}</span>
               <span class="path">{change.path}</span>
               {#if change.kind !== 'deleted'}<span class="muted">{formatBytes(change.size)}</span>{/if}
+              <PathActions path={fullPath(root, change.path)} />
             </li>
           {/each}
         </ul>

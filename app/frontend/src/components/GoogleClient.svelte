@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { app, type AppState } from '../lib/bridge'
+  import { type AppState } from '../lib/bridge'
   import { t } from '../lib/i18n'
-  import { attempt } from '../lib/ui.svelte'
+  import PathLine from './PathLine.svelte'
 
   // What lets Split Sink sign in to Google: built in, or a file on this PC.
   interface Props {
@@ -17,6 +17,6 @@
 </script>
 
 <p class={current.googleProblem ? 'error' : 'muted'}>
-  {current.googleProblem || t(hint, { path: current.googleClientPath })}
+  {current.googleProblem || t(hint)}
 </p>
-<div><button type="button" onclick={() => attempt(() => app().OpenDataFolder())}>{t('account.openFolder')}</button></div>
+<PathLine path={current.googleClientPath} />

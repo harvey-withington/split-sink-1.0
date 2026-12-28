@@ -1,4 +1,5 @@
 <script lang="ts">
+  import PathLine from '../components/PathLine.svelte'
   import { app } from '../lib/bridge'
   import { t } from '../lib/i18n'
   import { attempt } from '../lib/ui.svelte'
@@ -76,7 +77,7 @@
         </span>
       </label>
       <p class="muted">{t('clone.folderHint')}</p>
-      {#if target}<p role="status">{t('clone.target')} <strong class="path">{target}</strong></p>{/if}
+      <div role="status">{#if target}<PathLine label={t('clone.target')} path={target} />{/if}</div>
       {#if gitMissing}
         <p>{t('clone.gitMissing')}</p>
         <button type="button" onclick={() => attempt(() => app().DownloadGit())}>{t('version.downloadGit')}</button>
