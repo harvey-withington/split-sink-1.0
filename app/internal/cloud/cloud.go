@@ -8,13 +8,14 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
 	"sync"
 
 	"github.com/rclone/rclone/fs/config"
 	"golang.org/x/oauth2"
 	"golang.org/x/oauth2/google"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/nickname"
 )
 
 const (
@@ -27,9 +28,11 @@ var (
 	ErrNoGoogleClient = errors.New("no Google client is set up")
 	// ErrSignInAgain means an account's login is missing or no longer accepted.
 	ErrSignInAgain = errors.New("this account needs to sign in again")
-
-	nicknamePattern = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,39}$`)
 )
+
+// validNickname is nickname.Valid, under a name that "nickname" arguments here
+// don't hide.
+var validNickname = nickname.Valid
 
 // GoogleClient identifies the app to Google. It is not a user's login. Google
 // doesn't treat a desktop app's client secret as confidential.

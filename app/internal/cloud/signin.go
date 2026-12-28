@@ -31,7 +31,7 @@ const signedInPage = `<!doctype html><meta charset="utf-8"><title>Split Sink</ti
 // rclone has its own sign-in, but it needs port 53682 free and can't be
 // cancelled cleanly.
 func (c *Cloud) SignIn(ctx context.Context, nickname string, openBrowser func(url string)) error {
-	if !nicknamePattern.MatchString(nickname) {
+	if !validNickname(nickname) {
 		return errors.New("a nickname can use lowercase letters, numbers and hyphens")
 	}
 	client, err := c.GoogleClient()

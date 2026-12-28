@@ -1,0 +1,230 @@
+package gitrepo
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+)
+
+// GitHubLimit is the largest file GitHub accepts.
+const GitHubLimit = 100 << 20
+
+var (
+	// ErrNothingToSave means there are no changes since the last version.
+	ErrNothingToSave = errors.New("nothing has changed since the last version")
+	// ErrBusy means a merge or similar was left half done.
+	ErrBusy = errors.New("git is in the middle of a merge or rebase; finish that first")
+	// ErrNoBranch means a commit would belong to no branch and could be lost.
+	ErrNoBranch = errors.New("git isn't on a branch; switch to one first")
+	// ErrNoIdentity means git doesn't know whose name to put on a version.
+	ErrNoIdentity = errors.New("git doesn't know your name and email address yet")
+	// ErrBehind means the remote has versions this PC doesn't.
+	ErrBehind = errors.New("the online copy has versions this PC doesn't have; pull them first")
+	// ErrNoRemote means there is nowhere to push to.
+	ErrNoRemote = errors.New("this project has no online copy to push to")
+)
+
+// ChangeKind is what happened to a file.
+type ChangeKind string
+
+const (
+	Added    ChangeKind = "added"
+	Modified ChangeKind = "modified"
+	Deleted  ChangeKind = "deleted"
+)
+
+// Change is a file that differs from the last version.
+type Change struct {
+	Path string     `json:"path"` // from the project root, with forward slashes
+	Kind ChangeKind `json:"kind"`
+	Size int64      `json:"size"` // 0 when deleted
+}
+
+// Changes lists what Save would put in a version.
+func (r *Repo) Changes(ctx context.Context) ([]Change, error) {
+	out, err := r.git(ctx, "status", "--porcelain=v1", "-z", "--untracked-files=all", "--no-renames", "--", ".")
+	if err != nil {
+		return nil, err
+	}
+	changes := []Change{}
+	for entry := range strings.SplitSeq(out, "\x00") {
+		if len(entry) < 4 {
+			continue
+		}
+		// Two status letters, for the index and the files, a space, and the
+		// path from the top of the repository.
+		index, files, path := entry[0], entry[1], strings.TrimPrefix(entry[3:], r.prefix)
+		if index == 'U' || files == 'U' || index == files && (index == 'A' || index == 'D') {
+			return nil, ErrBusy
+		}
+		change := Change{Path: path, Kind: Modified}
+		info, err := os.Lstat(filepath.Join(r.root, filepath.FromSlash(path)))
+		switch {
+		case errors.Is(err, os.ErrNotExist):
+			if index == 'A' {
+				continue // added, then deleted, and never in a version
+			}
+			change.Kind = Deleted
+		case err != nil:
+			return nil, err
+		case index == 'D' && files == ' ':
+			change.Kind = Deleted // untracked: gone from git, still on this PC
+		default:
+			change.Size = info.Size()
+			if index == 'A' || index == '?' {
+				change.Kind = Added
+			}
+		}
+		// An untracked file git doesn't ignore is listed twice, D then ??.
+		if i := slices.IndexFunc(changes, func(c Change) bool { return c.Path == path }); i >= 0 {
+			change.Kind = Modified
+			changes[i] = change
+			continue
+		}
+		changes = append(changes, change)
+	}
+	return changes, nil
+}
+
+// Save commits everything in the project that isn't ignored.
+func (r *Repo) Save(ctx context.Context, note string) error {
+	if strings.TrimSpace(note) == "" {
+		return errors.New("a version needs a note")
+	}
+	if err := r.ready(ctx); err != nil {
+		return err
+	}
+	changes, err := r.Changes(ctx)
+	if err != nil {
+		return err
+	}
+	if len(changes) == 0 {
+		return ErrNothingToSave
+	}
+	if _, err := r.git(ctx, "var", "GIT_COMMITTER_IDENT"); err != nil {
+		return ErrNoIdentity
+	}
+	if _, err := r.git(ctx, "add", "--all", "--", "."); err != nil {
+		return err
+	}
+	args := []string{"commit", "--quiet", "--file=-"}
+	if r.prefix != "" {
+		// The repository is bigger than the project: leave out anything
+		// staged elsewhere in it.
+		args = append(args, "--only", "--", ".")
+	}
+	_, err = r.gitInput(ctx, note, args...)
+	return err
+}
+
+// ready refuses states where a new commit would do harm.
+func (r *Repo) ready(ctx context.Context) error {
+	out, err := r.git(ctx, "rev-parse", "--git-path", "MERGE_HEAD", "--git-path", "CHERRY_PICK_HEAD",
+		"--git-path", "REVERT_HEAD", "--git-path", "rebase-merge", "--git-path", "rebase-apply")
+	if err != nil {
+		return err
+	}
+	for path := range strings.Lines(out) {
+		path = filepath.FromSlash(strings.TrimSpace(path))
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(r.root, path)
+		}
+		if _, err := os.Stat(path); err == nil {
+			return ErrBusy
+		}
+	}
+	_, err = r.branch(ctx)
+	return err
+}
+
+func (r *Repo) branch(ctx context.Context) (string, error) {
+	out, err := r.git(ctx, "symbolic-ref", "--quiet", "--short", "HEAD")
+	var failed *Error
+	if errors.As(err, &failed) && failed.Code == 1 {
+		return "", ErrNoBranch
+	}
+	return strings.TrimSpace(out), err
+}
+
+// remote is where to push: "origin", or the only one there is.
+func (r *Repo) remote(ctx context.Context) (string, error) {
+	out, err := r.git(ctx, "remote")
+	if err != nil {
+		return "", err
+	}
+	names := strings.Fields(out)
+	switch {
+	case slices.Contains(names, "origin"):
+		return "origin", nil
+	case len(names) == 1:
+		return names[0], nil
+	}
+	return "", ErrNoRemote
+}
+
+// HasRemote reports whether versions can be pushed.
+func (r *Repo) HasRemote(ctx context.Context) (bool, error) {
+	_, err := r.remote(ctx)
+	if errors.Is(err, ErrNoRemote) {
+		return false, nil
+	}
+	return err == nil, err
+}
+
+// Push sends saved versions to the remote. It never forces.
+func (r *Repo) Push(ctx context.Context) error {
+	if _, err := r.git(ctx, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+		var failed *Error
+		if errors.As(err, &failed) && failed.Code == 1 {
+			return nil // no versions yet
+		}
+		return err
+	}
+	branch, err := r.branch(ctx)
+	if err != nil {
+		return err
+	}
+	args := []string{"push", "--quiet"}
+	if _, err := r.git(ctx, "rev-parse", "--verify", "--quiet", "@{upstream}"); err != nil {
+		remote, err := r.remote(ctx)
+		if err != nil {
+			return err
+		}
+		args = append(args, "--set-upstream", remote, branch)
+	}
+	_, err = r.git(ctx, args...)
+	var failed *Error
+	if errors.As(err, &failed) && (strings.Contains(failed.Output, "(fetch first)") || strings.Contains(failed.Output, "(non-fast-forward)")) {
+		return ErrBehind
+	}
+	return err
+}
+
+// File is a file and its size.
+type File struct {
+	Path string `json:"path"` // from the project root, with forward slashes
+	Size int64  `json:"size"`
+}
+
+// Larger lists the files in folder over limit bytes, to warn about before the
+// folder goes back to git.
+func (r *Repo) Larger(folder string, limit int64) ([]File, error) {
+	found := []File{}
+	err := filepath.WalkDir(filepath.Join(r.root, filepath.FromSlash(folder)), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || !d.Type().IsRegular() {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil || info.Size() <= limit {
+			return err
+		}
+		rel, err := filepath.Rel(r.root, path)
+		found = append(found, File{Path: filepath.ToSlash(rel), Size: info.Size()})
+		return err
+	})
+	return found, err
+}
