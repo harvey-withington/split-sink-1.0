@@ -105,6 +105,7 @@
   "settings.tab.accounts": "Accounts",
   "settings.tab.general": "General",
   "settings.tab.git": "Git",
+  "settings.version": "Split Sink {version}",
   "status.failed": "Needs attention",
   "status.idle": "Not synced yet",
   "status.queued": "Waiting",

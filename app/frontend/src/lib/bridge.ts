@@ -58,6 +58,7 @@ export interface Request {
 }
 
 export interface AppState {
+  version: string
   googleReady: boolean
   googleProblem: string
   googleClientPath: string

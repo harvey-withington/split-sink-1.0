@@ -47,7 +47,8 @@ npm test
 ```
 
 After a change to the tray, window or launch handling, also run `npm run build` and
-`pwsh scripts/smoke-test.ps1`.
+`pwsh scripts/smoke-test.ps1`. After a change to the installer, `commands.go` or
+where settings live, run `npm run release` and `pwsh scripts/installer-test.ps1`.
 
 - A UI change is not done until it has been seen rendered: use the `run-app`
   skill and look at the screenshot.

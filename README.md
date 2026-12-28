@@ -13,11 +13,26 @@ Drive.
 Download the latest release from
 [GitHub Releases](https://github.com/harvey-withington/split-sink-1.0/releases/latest).
 
-<!-- Installer vs portable, first-run warnings (e.g. SmartScreen on unsigned builds), where settings live. -->
+| File | What |
+|---|---|
+| `SplitSink-…-setup.exe` | Installs the app for you only, without administrator rights. Run a newer one to update |
+| `SplitSink-…-portable.zip` | Unzip it anywhere and run `SplitSink.exe` |
+
+- **Needs:** 64-bit Windows 10 or 11, and [Git for Windows](https://git-scm.com/downloads/win)
+  to save versions.
+- **Windows may warn you** the first time, as the files aren't signed: choose
+  **More info > Run anyway**. `SHA256SUMS.txt` lets you check a download.
+- **Settings** are in `%APPDATA%\SplitSink`, or for the portable app in a `data`
+  folder beside it. Google logins are in Windows Credential Manager for both.
+- **Uninstalling** keeps your projects, your files in Drive and the settings. To
+  remove a Google login too, choose **Disconnect** in Settings first. For the
+  portable app, turn off its Explorer menu and Start with Windows in Settings
+  before you delete the folder.
 
 ## Use
 
-1. Connect a Google account and turn on the Explorer menu, both in Settings.
+1. Connect a Google account in Settings. The Explorer menu is there too, if you
+   didn't choose it in the setup.
 2. Right-click your main project folder and choose **Split Sink > Make this a
    project**. On Windows 11 it is under **Show more options**.
 3. Everything goes to git unless you say otherwise: right-click a folder in the
@@ -35,12 +50,19 @@ npm run dev        # run the app with hot reload
 npm run build      # build it
 npm run check      # type checks and linters
 npm test           # tests
+npm run release    # check, test, then the setup file and portable zip in dist/
 npm run icons      # every icon file, after a change to icon/*.svg
 npm run website    # landing page on http://localhost:5180
-pwsh scripts/smoke-test.ps1   # after a build: tray, window and second launches
+pwsh scripts/smoke-test.ps1       # after a build: tray, window and second launches
+pwsh scripts/installer-test.ps1   # after a release build: install, update, uninstall
 ```
 
-VS Code tasks and CI call the same npm scripts.
+VS Code tasks and CI call the same npm scripts. `npm run release` also needs
+PowerShell 7 and [NSIS](https://nsis.sourceforge.io) on the PATH.
+
+To release, set `productVersion` in `app/wails.json`, commit, and push a tag
+such as `v1.0.0`. GitHub Actions does the rest. Running its Release workflow by hand
+is a rehearsal that publishes nothing.
 
 To connect a Google account, the app needs a Google OAuth client of type
 **Desktop app**, with the Drive API enabled. Save its JSON file as

@@ -27,8 +27,9 @@ including the Limited Use requirements.
 
 - **Your Google login,** in Windows Credential Manager. The app never asks for
   your Google password; you sign in on Google's own page in your browser.
-- **Settings and a log,** in `%APPDATA%\SplitSink`. They hold account
-  nicknames, project names and folder paths, but no logins.
+- **Settings and a log,** in `%APPDATA%\SplitSink`, or a `data` folder beside the
+  portable app. They hold account nicknames, project names and folder paths, but
+  no logins.
 - **Project settings,** in a `.split-sink` folder in each project. They hold
   folder names and account nicknames, but no logins or email addresses.
 

@@ -29,6 +29,7 @@ const video: Project = {
 }
 
 const base: AppState = {
+  version: '1.2.3',
   googleReady: true,
   googleProblem: '',
   googleClientPath: 'C:\\data\\google-client.json',
@@ -184,6 +185,7 @@ test('settings fold to how they are set', async () => {
   await userEvent.click(await button('Explorer menu'))
   expect(await button('Appearance')).toHaveAttribute('aria-expanded', 'false')
   expect(screen.getByRole('checkbox', { name: /Show Split Sink/ })).toBeVisible()
+  expect(screen.getByText('Split Sink 1.2.3')).toBeVisible()
 })
 
 test('large files are only put in git after asking', async () => {

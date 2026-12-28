@@ -20,15 +20,20 @@ import (
 	"github.com/harvey-withington/split-sink-1.0/app/internal/launch"
 )
 
+// version is set by scripts/release.ps1.
+var version = "dev"
+
 //go:embed all:frontend/dist
 var assets embed.FS
 
 func main() {
 	if err := run(); err != nil {
 		slog.Error("Split Sink stopped", "error", err)
-		title, _ := syswindows.UTF16PtrFromString("Split Sink")
-		text, _ := syswindows.UTF16PtrFromString(err.Error())
-		_, _ = syswindows.MessageBox(0, text, title, syswindows.MB_ICONERROR)
+		if !isCommand(os.Args[1:]) {
+			title, _ := syswindows.UTF16PtrFromString("Split Sink")
+			text, _ := syswindows.UTF16PtrFromString(err.Error())
+			_, _ = syswindows.MessageBox(0, text, title, syswindows.MB_ICONERROR)
+		}
 		os.Exit(1)
 	}
 }
@@ -49,6 +54,9 @@ func run() error {
 	accounts, err := cloud.Open(dir, cloud.CredentialManager{Service: "SplitSink"})
 	if err != nil {
 		return err
+	}
+	if isCommand(os.Args[1:]) {
+		return runCommand(os.Args[1:], dir, accounts)
 	}
 	cwd, _ := os.Getwd()
 	first := launch.Parse(os.Args[1:], cwd)
@@ -91,17 +99,32 @@ func run() error {
 // real ones.
 const dataDirVariable = "SPLITSINK_DATA_DIR"
 
-// dataDir is %APPDATA%\SplitSink, or what dataDirVariable says.
+// portableMarker is a file in the portable zip, beside the app.
+const portableMarker = "portable"
+
+// dataDir is where the app keeps its settings. It makes the folder.
 func dataDir() (string, error) {
 	dir := os.Getenv(dataDirVariable)
 	if dir == "" {
-		base, err := os.UserConfigDir()
+		exe, err := os.Executable()
 		if err != nil {
 			return "", err
 		}
-		dir = filepath.Join(base, "SplitSink")
+		if dir, err = defaultDataDir(filepath.Dir(exe)); err != nil {
+			return "", err
+		}
 	}
 	return dir, os.MkdirAll(dir, 0o700)
+}
+
+// defaultDataDir is %APPDATA%\SplitSink, or for the portable app a folder
+// beside it. Google logins are in Credential Manager for both.
+func defaultDataDir(exeDir string) (string, error) {
+	if _, err := os.Stat(filepath.Join(exeDir, portableMarker)); err == nil {
+		return filepath.Join(exeDir, "data"), nil
+	}
+	base, err := os.UserConfigDir()
+	return filepath.Join(base, "SplitSink"), err
 }
 
 // instanceID is the same for every launch using the same data folder.

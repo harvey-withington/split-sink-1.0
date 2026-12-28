@@ -36,6 +36,8 @@
   </SettingsFold>
 {/each}
 
+<p class="muted">{t('settings.version', { version: current.version })}</p>
+
 <style>
   .segment {
     display: inline-flex;

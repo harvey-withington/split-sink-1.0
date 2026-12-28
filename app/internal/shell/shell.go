@@ -22,6 +22,9 @@ const (
 	StartWithWindows Feature = "startWithWindows"
 )
 
+// Features are all of them.
+var Features = []Feature{ExplorerMenu, StartWithWindows}
+
 const (
 	runValue = "SplitSink"
 	menuKey  = "SplitSink"
@@ -92,6 +95,17 @@ func (s *Shell) On(f Feature) bool {
 		return s.isOurs(s.run, runValue)
 	}
 	return false
+}
+
+// Set turns a feature on or off. The accounts are for the Explorer menu.
+func (s *Shell) Set(f Feature, on bool, accounts []string) error {
+	switch f {
+	case ExplorerMenu:
+		return s.SetExplorerMenu(on, accounts)
+	case StartWithWindows:
+		return s.SetStartWithWindows(on)
+	}
+	return fmt.Errorf("unknown feature %q", f)
 }
 
 // SetExplorerMenu puts the menu in Explorer, with the accounts as

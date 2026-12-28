@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"log/slog"
 	"slices"
 	"sync"
 
@@ -40,6 +41,7 @@ type Request struct {
 
 // State is everything the window shows.
 type State struct {
+	Version          string                 `json:"version"`
 	GoogleReady      bool                   `json:"googleReady"`
 	GoogleProblem    string                 `json:"googleProblem"`
 	GoogleClientPath string                 `json:"googleClientPath"`
@@ -98,6 +100,9 @@ func (a *App) startup(ctx context.Context) {
 		TogglePause: func() { a.syncer.SetPaused(!a.syncer.Paused()) },
 		Quit:        func() { runtime.Quit(ctx) },
 	})
+	if err := onQuitCommand(instanceID(a.dir), func() { runtime.Quit(ctx) }); err != nil {
+		slog.Error("quit command", "error", err)
+	}
 	close(a.started)
 	a.refreshMenu()
 	go func() {
@@ -170,6 +175,7 @@ func trayView(state State) tray.View {
 func (a *App) State() State {
 	_, err := a.cloud.GoogleClient()
 	state := State{
+		Version:          version,
 		GoogleReady:      err == nil,
 		GoogleClientPath: a.cloud.GoogleClientPath(),
 		Accounts:         a.cloud.Accounts(),
@@ -180,7 +186,7 @@ func (a *App) State() State {
 	if err != nil && !errors.Is(err, cloud.ErrNoGoogleClient) {
 		state.GoogleProblem = err.Error()
 	}
-	for _, f := range []shell.Feature{shell.ExplorerMenu, shell.StartWithWindows} {
+	for _, f := range shell.Features {
 		state.Features[f] = a.shell.On(f)
 	}
 	a.mu.Lock()

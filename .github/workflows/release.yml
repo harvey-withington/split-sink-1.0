@@ -1,12 +1,13 @@
 # Pushing a v* tag builds with `npm run release` and publishes everything it
 # leaves in dist/ as a GitHub release. The tag's version, without the v, is
-# passed as RELEASE_VERSION. Add build tools the release script needs below
-# (e.g. the Wails CLI, or NSIS for a Windows installer).
+# passed as RELEASE_VERSION, and has to match productVersion in app/wails.json.
+# Run by hand, it does everything but publish: the files are on the run's page.
 name: Release
 
 on:
   push:
     tags: ['v*']
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -28,12 +29,12 @@ jobs:
         with:
           node-version-file: .nvmrc
 
-      # - name: Tools
-      #   shell: pwsh
-      #   run: |
-      #     go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
-      #     choco install nsis -y --no-progress
-      #     echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Tools
+        shell: pwsh
+        run: |
+          go install github.com/wailsapp/wails/v2/cmd/wails@v2.10.1
+          choco install nsis -y --no-progress
+          echo "C:\Program Files (x86)\NSIS" | Out-File -FilePath $env:GITHUB_PATH -Append
 
       - name: npm ci
         if: hashFiles('package-lock.json') != ''
@@ -42,12 +43,23 @@ jobs:
       - name: Build
         shell: pwsh
         env:
-          RELEASE_VERSION: ${{ github.ref_name }}
+          RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
         run: |
-          $env:RELEASE_VERSION = $env:RELEASE_VERSION.TrimStart('v')
+          $env:RELEASE_VERSION = $env:RELEASE_VERSION -replace '^v'
           npm run release
 
+      - name: Test the setup file and the portable app
+        shell: pwsh
+        run: ./scripts/installer-test.ps1
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type != 'tag'
+        with:
+          name: SplitSink
+          path: dist/*
+
       - name: Publish release
+        if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*

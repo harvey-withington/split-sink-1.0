@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -78,16 +77,7 @@ func (a *App) refreshMenu() {
 
 // SetFeature turns the Explorer menu or starting with Windows on or off.
 func (a *App) SetFeature(feature shell.Feature, on bool) error {
-	var err error
-	switch feature {
-	case shell.ExplorerMenu:
-		err = a.shell.SetExplorerMenu(on, a.cloud.Accounts())
-	case shell.StartWithWindows:
-		err = a.shell.SetStartWithWindows(on)
-	default:
-		err = fmt.Errorf("unknown feature %q", feature)
-	}
-	if err != nil {
+	if err := a.shell.Set(feature, on, a.cloud.Accounts()); err != nil {
 		return err
 	}
 	a.changed()
