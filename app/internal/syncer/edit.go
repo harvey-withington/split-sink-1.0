@@ -130,6 +130,8 @@ type Version struct {
 
 // Version lists the changes since the last version of the project at root.
 func (s *Syncer) Version(ctx context.Context, root string) (Version, error) {
+	s.files.Lock()
+	defer s.files.Unlock()
 	v := Version{Changes: []gitrepo.Change{}}
 	repo, err := gitrepo.Open(ctx, root)
 	switch {
@@ -142,6 +144,13 @@ func (s *Syncer) Version(ctx context.Context, root string) (Version, error) {
 		return v, err
 	}
 	v.Repo = true
+	// As commit does, or a project from a template or a pull would list folders
+	// that don't go to git. One that can't be read or changed is only listed.
+	if p, err := project.Load(root); err == nil && !p.ReadOnly {
+		if err := repo.Ignore(ctx, p.OutsideGit()); err != nil {
+			return v, err
+		}
+	}
 	if v.Remote, err = repo.HasRemote(ctx); err != nil {
 		return v, err
 	}

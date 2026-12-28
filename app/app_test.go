@@ -3,8 +3,10 @@ package main
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
@@ -127,5 +129,57 @@ func TestAddProject(t *testing.T) {
 	}
 	if _, err := a.AddProject(filepath.VolumeName(root) + `\`); err == nil {
 		t.Error("a whole drive was accepted")
+	}
+}
+
+// What the Split Sink Project sample of Folder Templates makes: no id yet, and
+// no Drive folders. It has to work with nothing more than being added.
+func TestProjectFromTemplate(t *testing.T) {
+	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
+	s, err := syncer.Open(t.TempDir(), nil, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{syncer: s, work: t.Context()}
+	root := filepath.Join(t.TempDir(), "Harbour film")
+	for name, content := range map[string]string{
+		".split-sink/project.json": `{
+  "version": 1,
+  "name": "Harbour film",
+  "routes": [
+    { "path": "Footage", "to": "cloud", "account": "personal" },
+    { "path": "Cache", "to": "nowhere" }
+  ]
+}`,
+		"README.md":         "# Harbour film",
+		"Footage/clip.mov":  "x",
+		"Cache/preview.mov": "x",
+	} {
+		path := filepath.Join(root, name)
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The user may well have made the repository before adding the project.
+	if out, err := exec.Command("git", "-C", root, "init", "--quiet").CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	if got, err := a.AddProject(filepath.Join(root, "Footage")); err != nil || got != root {
+		t.Fatalf("from a folder in it: %q %v", got, err)
+	}
+	if list := s.Projects(); len(list) != 1 || list[0].Name != "Harbour film" || len(list[0].Folders) != 2 {
+		t.Errorf("projects: %+v", list)
+	}
+	v, err := a.Version(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, change := range v.Changes {
+		if strings.HasPrefix(change.Path, "Footage") || strings.HasPrefix(change.Path, "Cache") {
+			t.Errorf("%s is offered for git", change.Path)
+		}
 	}
 }
