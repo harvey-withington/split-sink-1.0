@@ -87,6 +87,13 @@ a {
   color: var(--text);
 }
 
+/* On a phone, only the link that leaves the page fits. */
+@media (max-width: 480px) {
+  .nav-links a[href^='#'] {
+    display: none;
+  }
+}
+
 /* Hero */
 .hero {
   padding: 96px 0 64px;
@@ -147,7 +154,7 @@ a {
 
 /* Features */
 .features {
-  padding: 32px 0 96px;
+  padding: 32px 0 64px;
 }
 
 .grid {
@@ -171,6 +178,24 @@ a {
 .card p {
   margin: 0;
   color: var(--text-muted);
+}
+
+/* How it works */
+.start {
+  padding: 0 0 96px;
+}
+
+.start .wrap {
+  max-width: 720px;
+}
+
+.start h2 {
+  margin: 0 0 16px;
+  font-size: 1.75rem;
+}
+
+.start li {
+  margin-bottom: 8px;
 }
 
 /* Footer */

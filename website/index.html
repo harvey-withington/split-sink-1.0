@@ -5,11 +5,11 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Split Sink — One project folder, synced to all the right places</title>
-  <meta name="description" content="One project folder, synced to all the right places" />
+  <meta name="description" content="A free Windows app for projects that mix small files and huge ones. Send big folders to Google Drive and keep the rest in git." />
   <meta name="color-scheme" content="light dark" />
 
   <meta property="og:title" content="Split Sink" />
-  <meta property="og:description" content="One project folder, synced to all the right places" />
+  <meta property="og:description" content="A free Windows app for projects that mix small files and huge ones. Send big folders to Google Drive and keep the rest in git." />
   <meta property="og:type" content="website" />
 
   <link rel="icon" type="image/svg+xml" href="icon-small.svg" />
@@ -25,6 +25,7 @@
       </a>
       <nav class="nav-links">
         <a href="#features">Features</a>
+        <a href="#start">How it works</a>
         <a href="https://github.com/harvey-withington/split-sink-1.0">GitHub</a>
       </nav>
     </div>
@@ -34,30 +35,66 @@
     <section class="hero">
       <div class="wrap">
         <h1>Split Sink</h1>
-        <p class="lede">One project folder, synced to all the right places</p>
+        <p class="lede">One project folder, synced to all the right places. Your footage goes to Google Drive, your
+          scripts and notes go to git, and your cache goes nowhere.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://github.com/harvey-withington/split-sink-1.0/releases/latest">Download</a>
           <a class="btn" href="https://github.com/harvey-withington/split-sink-1.0">Source on GitHub</a>
         </div>
-        <p class="fine">Free and open source.</p>
-        <!-- <img class="shot" src="images/screenshot.png" alt="Split Sink" width="1440" height="900" /> -->
+        <p class="fine">Free and open source, for 64-bit Windows 10 and 11.</p>
+        <img class="shot" src="images/screenshot.png" width="2080" height="1400"
+          alt="A film project in Split Sink. Audio, Exports and Footage go to Google Drive, Cache goes nowhere, and Notes and Script stay in git." />
       </div>
     </section>
 
     <section id="features" class="features">
       <div class="wrap grid">
         <article class="card">
-          <h2>First thing it does</h2>
-          <p>One or two sentences on why that matters to the person using it.</p>
+          <h2>Right-click and choose</h2>
+          <p>Pick where a folder goes from Explorer's menu: a Google Drive account, git or nowhere. No command line.</p>
         </article>
         <article class="card">
-          <h2>Second thing</h2>
-          <p>Keep each card to the benefit, not the implementation.</p>
+          <h2>Big files stay out of git</h2>
+          <p>Folders that go to Drive are added to <code>.gitignore</code> for you, so a repository never fills up with
+            video.</p>
         </article>
         <article class="card">
-          <h2>Third thing</h2>
-          <p>Three is plenty for a first release.</p>
+          <h2>It only copies</h2>
+          <p>Syncing never changes or deletes your media. Delete a file on your PC and its Drive copy stays. Change one
+            and the old version is kept.</p>
         </article>
+        <article class="card">
+          <h2>More than one account</h2>
+          <p>Send one folder to your own Drive and another to the studio's, in the same project.</p>
+        </article>
+        <article class="card">
+          <h2>Save a version</h2>
+          <p>Write a line about what changed, and it is saved in git and pushed to your online copy if you have one.</p>
+        </article>
+        <article class="card">
+          <h2>Private</h2>
+          <p>There is no server in between. Split Sink can only see the Drive files it made, and your login stays on your
+            PC. <a href="https://github.com/harvey-withington/split-sink-1.0/blob/main/PRIVACY.md">Privacy policy</a></p>
+        </article>
+      </div>
+    </section>
+
+    <section id="start" class="start">
+      <div class="wrap">
+        <h2>How it works</h2>
+        <ol>
+          <li>Connect a Google account in Settings.</li>
+          <li>Right-click your main project folder and choose <strong>Split Sink &gt; Make this a project</strong>. On
+            Windows 11 it is under <strong>Show more options</strong>.</li>
+          <li>Right-click the folders that should go to Drive, or nowhere. The rest goes to git.</li>
+          <li>Choose <strong>Sync now</strong>.</li>
+        </ol>
+        <p>Saving versions needs <a href="https://git-scm.com/downloads/win">Git for Windows</a>. Split Sink uploads
+          only: it doesn't bring a project down to another PC yet.</p>
+        <p>Windows may warn you when you first run it, as the files aren't signed: choose <strong>More info &gt; Run
+            anyway</strong>.</p>
+        <p>Starting a new project? <a href="https://github.com/harvey-withington/folder-templates-2.0">Folder
+            Templates</a>, its sibling, can make one with its folders already sorted.</p>
       </div>
     </section>
   </main>
@@ -65,6 +102,7 @@
   <footer class="footer">
     <div class="wrap">
       <p>&copy; 2026 Harvey · MIT licence ·
+        <a href="https://github.com/harvey-withington/split-sink-1.0/blob/main/PRIVACY.md">Privacy</a> ·
         <a href="https://github.com/harvey-withington/split-sink-1.0/issues">Report a problem</a></p>
     </div>
   </footer>
