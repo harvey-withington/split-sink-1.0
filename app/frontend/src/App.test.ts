@@ -31,6 +31,7 @@ const video: Project = {
 const base: AppState = {
   version: '1.2.3',
   googleReady: true,
+  googleBuiltIn: false,
   googleProblem: '',
   googleClientPath: 'C:\\data\\google-client.json',
   accounts: ['personal'],

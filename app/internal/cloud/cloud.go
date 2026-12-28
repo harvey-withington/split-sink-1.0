@@ -3,6 +3,7 @@
 package cloud
 
 import (
+	"embed"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -23,6 +24,11 @@ const (
 	googleClientFile = "google-client.json"
 )
 
+// builtin holds google-client.json in a released app, and nothing in others.
+//
+//go:embed all:builtin
+var builtin embed.FS
+
 var (
 	// ErrNoGoogleClient means the app has no Google client to sign in with.
 	ErrNoGoogleClient = errors.New("no Google client is set up")
@@ -39,6 +45,8 @@ var validNickname = nickname.Valid
 type GoogleClient struct {
 	ID     string `json:"client_id"`
 	Secret string `json:"client_secret"`
+	// BuiltIn is false for the user's own client.
+	BuiltIn bool `json:"-"`
 }
 
 // Cloud is the accounts on this PC. rclone's configuration is global to the
@@ -47,6 +55,7 @@ type Cloud struct {
 	dir      string
 	secrets  SecretStore
 	storage  *storage
+	builtin  []byte // a client file, or nil
 	endpoint oauth2.Endpoint
 
 	mu        sync.Mutex
@@ -62,6 +71,7 @@ type accountsDoc struct {
 // Open reads the accounts listed in dir, with their logins from secrets.
 func Open(dir string, secrets SecretStore) (*Cloud, error) {
 	c := &Cloud{dir: dir, secrets: secrets, storage: newStorage(secrets), endpoint: google.Endpoint}
+	c.builtin, _ = builtin.ReadFile("builtin/" + googleClientFile)
 	config.SetData(c.storage)
 	if config.Data() != config.Storage(c.storage) {
 		// rclone ignores SetData when RCLONE_CONFIG is set but empty.
@@ -90,15 +100,21 @@ func (c *Cloud) Accounts() []string {
 	return append([]string{}, c.nicknames...)
 }
 
-// GoogleClientPath is where the app looks for its Google client: the JSON file
-// the Google Cloud console offers for a "Desktop app" client.
+// GoogleClientPath is where users can put a Google client of their own: the JSON
+// file the Google Cloud console offers for a "Desktop app" client.
 func (c *Cloud) GoogleClientPath() string { return filepath.Join(c.dir, googleClientFile) }
 
-// GoogleClient reads the client, or ErrNoGoogleClient when there is none.
+// GoogleClient is the user's own client, or else the one built in, or else
+// ErrNoGoogleClient. Drive only shows a client the files it uploaded itself, so
+// a user's own keeps working when a release brings one.
 func (c *Cloud) GoogleClient() (GoogleClient, error) {
 	raw, err := os.ReadFile(c.GoogleClientPath())
-	if errors.Is(err, os.ErrNotExist) {
-		return GoogleClient{}, ErrNoGoogleClient
+	builtIn := errors.Is(err, os.ErrNotExist)
+	if builtIn {
+		if c.builtin == nil {
+			return GoogleClient{}, ErrNoGoogleClient
+		}
+		raw, err = c.builtin, nil
 	}
 	if err != nil {
 		return GoogleClient{}, err
@@ -112,6 +128,7 @@ func (c *Cloud) GoogleClient() (GoogleClient, error) {
 	if doc.Installed.ID == "" || doc.Installed.Secret == "" {
 		return GoogleClient{}, fmt.Errorf("%s isn't for a Desktop app client", googleClientFile)
 	}
+	doc.Installed.BuiltIn = builtIn
 	return doc.Installed, nil
 }
 

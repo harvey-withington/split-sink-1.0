@@ -44,6 +44,7 @@ jobs:
         shell: pwsh
         env:
           RELEASE_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+          GOOGLE_CLIENT: ${{ secrets.GOOGLE_CLIENT }}
         run: |
           $env:RELEASE_VERSION = $env:RELEASE_VERSION -replace '^v'
           npm run release

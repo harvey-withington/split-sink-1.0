@@ -291,3 +291,23 @@ func (b neverEnding) Read(p []byte) (int, error) {
 	}
 	return len(p), nil
 }
+
+func TestGoogleClient(t *testing.T) {
+	c := &Cloud{dir: t.TempDir()}
+	if _, err := c.GoogleClient(); !errors.Is(err, ErrNoGoogleClient) {
+		t.Errorf("none: %v", err)
+	}
+	c.builtin = []byte(`{"installed":{"client_id":"ours","client_secret":"shh"}}`)
+	if got, err := c.GoogleClient(); err != nil || got.ID != "ours" || !got.BuiltIn {
+		t.Errorf("built in: %q %v %v", got.ID, got.BuiltIn, err)
+	}
+	write(t, c.GoogleClientPath(), []byte(`{"installed":{"client_id":"theirs","client_secret":"shh"}}`))
+	if got, err := c.GoogleClient(); err != nil || got.ID != "theirs" || got.BuiltIn {
+		t.Errorf("the user's own: %q %v %v", got.ID, got.BuiltIn, err)
+	}
+	// A broken file is a problem to fix, not a reason to switch clients.
+	write(t, c.GoogleClientPath(), []byte(`{}`))
+	if _, err := c.GoogleClient(); err == nil {
+		t.Error("a broken file was passed over")
+	}
+}

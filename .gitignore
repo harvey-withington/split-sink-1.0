@@ -29,6 +29,8 @@ node_modules/
 .env
 .env.*
 !.env.example
+# Split Sink's Google client, which release.ps1 puts in app/internal/cloud/builtin
+google-client*.json
 
 # Editors: only the shared VS Code config is versioned
 .vscode/*

@@ -7,6 +7,9 @@
 #
 # The version is productVersion in app/wails.json, which Windows shows for the
 # app. RELEASE_VERSION has to start with it, and can add to it: 1.0.0-rc1.
+#
+# GOOGLE_CLIENT is the Google client to build in, as the JSON the Google Cloud
+# console offers. A release has to have one. Without it, users need their own.
 param([switch]$SkipTests)
 
 $ErrorActionPreference = 'Stop'
@@ -26,6 +29,17 @@ if ($version -notmatch "^$([regex]::Escape($product))(?![\d.])") {
     throw "RELEASE_VERSION is $version, but productVersion in app/wails.json is $product. Change that first."
 }
 if (-not (Get-Command makensis -ErrorAction Ignore)) { throw 'makensis is not on PATH. Install NSIS.' }
+
+$client = "$app\internal\cloud\builtin\google-client.json"
+if ($env:GOOGLE_CLIENT) {
+    # Says nothing of what is in it: this ends up in a public log.
+    $id = try { ($env:GOOGLE_CLIENT | ConvertFrom-Json).installed.client_id } catch { }
+    if (-not $id) { throw 'GOOGLE_CLIENT is not the JSON of a Desktop app client.' }
+} elseif ($env:RELEASE_VERSION) {
+    throw 'GOOGLE_CLIENT is not set, so nobody could connect a Google account.'
+} else {
+    Write-Warning 'GOOGLE_CLIENT is not set: this build has no Google client.'
+}
 
 # Every library in the app asks for its licence to come with it.
 function Get-Licences {
@@ -53,6 +67,7 @@ try {
     [void](New-Item -ItemType Directory -Force $bin, $dist)
     Get-Licences | Set-Content $licences
     Remove-Item $exe, $setup -ErrorAction Ignore
+    if ($env:GOOGLE_CLIENT) { Set-Content $client $env:GOOGLE_CLIENT }
     wails build -m -nsis -trimpath -platform windows/amd64 -ldflags "-X main.version=$version" -o (Split-Path $exe -Leaf)
     if (-not (Test-Path $setup)) { throw 'The setup file was not built. See the output above.' }
 
@@ -73,5 +88,6 @@ try {
     Get-ChildItem $dist -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content "$dist\SHA256SUMS.txt"
     Get-ChildItem $dist | Format-Table Name, @{ Name = 'MB'; Expression = { [math]::Round($_.Length / 1MB, 1) } }
 } finally {
+    Remove-Item $client -ErrorAction Ignore
     Pop-Location
 }

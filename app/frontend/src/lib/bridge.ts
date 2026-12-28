@@ -60,6 +60,7 @@ export interface Request {
 export interface AppState {
   version: string
   googleReady: boolean
+  googleBuiltIn: boolean
   googleProblem: string
   googleClientPath: string
   accounts: string[]

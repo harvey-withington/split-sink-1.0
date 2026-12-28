@@ -1,4 +1,6 @@
 {
+  "account.clientBuiltIn": "Built in",
+  "account.clientBuiltInHint": "Split Sink comes with what it needs to sign in to Google. To use a client of your own instead, save it as {path}. Do that before the first sync: Google Drive only shows a client the files it uploaded itself.",
   "account.clientNotSet": "Not set up",
   "account.clientReady": "Split Sink can sign in to Google with the client in {path}",
   "account.clientSet": "Set up",

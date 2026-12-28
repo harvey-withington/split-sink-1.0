@@ -13,6 +13,10 @@
   let { state: current }: Props = $props()
 
   const none = $derived(current.accounts.length === 0)
+  const client = $derived.by(() => {
+    if (!current.googleReady) return 'account.clientNotSet'
+    return current.googleBuiltIn ? 'account.clientBuiltIn' : 'account.clientSet'
+  })
 
   async function disconnect(account: string): Promise<void> {
     const yes = await confirmAction({
@@ -47,7 +51,7 @@
 <SettingsFold
   id="googleClient"
   title={t('account.clientTitle')}
-  summary={t(current.googleReady ? 'account.clientSet' : 'account.clientNotSet')}
+  summary={t(client)}
   warn={!current.googleReady}
 >
   <GoogleClient state={current} />

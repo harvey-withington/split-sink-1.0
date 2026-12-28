@@ -64,10 +64,12 @@ To release, set `productVersion` in `app/wails.json`, commit, and push a tag
 such as `v1.0.0`. GitHub Actions does the rest. Running its Release workflow by hand
 is a rehearsal that publishes nothing.
 
-To connect a Google account, the app needs a Google OAuth client of type
-**Desktop app**, with the Drive API enabled. Save its JSON file as
-`%APPDATA%\SplitSink\google-client.json`. Keep the same client for good: Drive
-only shows the app files that were uploaded with it.
+Released versions come with a Google client, which identifies the app to
+Google. It is the repository secret `GOOGLE_CLIENT`, and is never in the code.
+Your own builds need one of yours: create an OAuth client of type **Desktop
+app** in the Google Cloud console, with the Drive API enabled, and save its JSON
+file as `%APPDATA%\SplitSink\google-client.json`. Keep the same client for good:
+Drive only shows the app files that were uploaded with it.
 
 | Folder | What |
 |---|---|

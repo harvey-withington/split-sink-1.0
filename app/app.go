@@ -43,6 +43,7 @@ type Request struct {
 type State struct {
 	Version          string                 `json:"version"`
 	GoogleReady      bool                   `json:"googleReady"`
+	GoogleBuiltIn    bool                   `json:"googleBuiltIn"`
 	GoogleProblem    string                 `json:"googleProblem"`
 	GoogleClientPath string                 `json:"googleClientPath"`
 	Accounts         []string               `json:"accounts"`
@@ -173,10 +174,11 @@ func trayView(state State) tray.View {
 
 // State is what the window shows now.
 func (a *App) State() State {
-	_, err := a.cloud.GoogleClient()
+	client, err := a.cloud.GoogleClient()
 	state := State{
 		Version:          version,
 		GoogleReady:      err == nil,
+		GoogleBuiltIn:    client.BuiltIn,
 		GoogleClientPath: a.cloud.GoogleClientPath(),
 		Accounts:         a.cloud.Accounts(),
 		Projects:         a.syncer.Projects(),
