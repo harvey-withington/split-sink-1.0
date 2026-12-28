@@ -267,6 +267,17 @@ func TestLiveUpload(t *testing.T) {
 	if found, err := c.Exists(t.Context(), nickname, job.Previous+"/clip.bin"); err != nil || !found {
 		t.Errorf("old version kept: %v %v", found, err)
 	}
+	// Keep another file, as a folder that is suddenly empty is its own case.
+	write(t, filepath.Join(src, "other.txt"), []byte("other"))
+	if err := os.Remove(filepath.Join(src, "clip.bin")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := c.Upload(t.Context(), job, count); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := c.Exists(t.Context(), nickname, job.RemotePath+"/clip.bin"); err != nil || !found {
+		t.Errorf("cloud copy of a deleted file: %v %v", found, err)
+	}
 	if found, err := c.Exists(t.Context(), nickname, job.RemotePath+"-other"); err != nil || found {
 		t.Errorf("a folder that isn't there: %v %v", found, err)
 	}
