@@ -1,6 +1,6 @@
 # 0001. rclone as a library, with our own login storage
 
-Status: proposed, until an upload to a real Google account has been seen
+Status: accepted, after an upload to a real Google account
 Date: 2026-12-28
 
 ## Context
