@@ -85,7 +85,9 @@ try {
     Compress-Archive "$stage\*" "$dist\$name-portable.zip"
     Remove-Item $stage -Recurse -Force
 
-    Get-ChildItem $dist -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)" } | Set-Content "$dist\SHA256SUMS.txt"
+    # With plain line feeds, or sha256sum -c looks for names that end in a return.
+    $sums = Get-ChildItem $dist -File | ForEach-Object { "$((Get-FileHash $_).Hash.ToLower())  $($_.Name)`n" }
+    Set-Content "$dist\SHA256SUMS.txt" (-join $sums) -NoNewline
     Get-ChildItem $dist | Format-Table Name, @{ Name = 'MB'; Expression = { [math]::Round($_.Length / 1MB, 1) } }
 } finally {
     Remove-Item $client -ErrorAction Ignore
