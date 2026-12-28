@@ -86,6 +86,22 @@
     background: var(--bg-subtle-hover);
   }
 
+  /* No total yet: a bar that moves, or the wait looks like nothing. */
+  progress:indeterminate {
+    background: linear-gradient(90deg, transparent, var(--accent), transparent) no-repeat var(--bg-subtle-hover);
+    background-size: 40% 100%;
+    animation: looking 1.4s linear infinite;
+  }
+
+  @keyframes looking {
+    from {
+      background-position: -70% 0;
+    }
+    to {
+      background-position: 170% 0;
+    }
+  }
+
   progress::-webkit-progress-bar {
     background: none;
   }

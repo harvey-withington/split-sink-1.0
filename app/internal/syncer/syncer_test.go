@@ -463,6 +463,50 @@ func TestForget(t *testing.T) {
 	}
 }
 
+// Asking Drive takes seconds, in which the folders must not vanish.
+func TestFoldersStayListedWhileSyncStarts(t *testing.T) {
+	t.Parallel()
+	asked, answer := make(chan struct{}), make(chan struct{})
+	var once sync.Once
+	f := &fakeCloud{exists: func() {
+		once.Do(func() { close(asked); <-answer })
+	}}
+	s := start(t, f)
+	root := newProject(t, map[string]string{"assets": "personal", "audio": "work"})
+	if err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("cache", project.Nowhere, "") }); err != nil {
+		t.Fatal(err)
+	}
+	s.Sync(root)
+	<-asked
+	during := s.Projects()[0]
+	close(answer)
+	status, syncing := map[string]Status{}, 0
+	for _, folder := range during.Folders {
+		status[folder.Path] = folder.Status
+		if folder.Status == Syncing {
+			syncing++
+		}
+	}
+	if during.Status != Syncing || len(status) != 3 || syncing != 1 || status["cache"] != Idle {
+		t.Errorf("while it starts: %+v", during)
+	}
+	if got := s.wait(t, root, settled); got.Status != Synced {
+		t.Errorf("afterwards: %+v", got)
+	}
+
+	// The project file can't be read: the folders stay, and none is left waiting.
+	write(t, filepath.Join(root, ".split-sink", "project.json"), "{")
+	got := s.syncNow(t, root)
+	if got.Status != Failed || len(got.Folders) != 3 {
+		t.Errorf("unreadable: %+v", got)
+	}
+	for _, folder := range got.Folders {
+		if folder.Status == Queued || folder.Status == Syncing {
+			t.Errorf("%s was left %s", folder.Path, folder.Status)
+		}
+	}
+}
+
 // A folder added while a sync is choosing Drive folders must not be lost.
 func TestEditDuringSync(t *testing.T) {
 	t.Parallel()

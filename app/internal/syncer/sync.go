@@ -15,7 +15,7 @@ import (
 // sync brings one project up to date. Trouble with one folder doesn't stop the
 // others.
 func (s *Syncer) sync(ctx context.Context, root string) {
-	s.update(root, func(state *Project) { *state = Project{} })
+	s.update(root, func(state *Project) { *state = Project{Folders: starting(state.Folders)} })
 	fail := func(err error) {
 		if err != nil && ctx.Err() == nil {
 			s.update(root, func(state *Project) { state.Problems = append(state.Problems, *problemOf(err)) })
@@ -24,7 +24,15 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 	if p, err := s.prepare(ctx, root); err != nil {
 		fail(err)
 	} else {
-		s.update(root, func(state *Project) { state.Folders = foldersOf(p, Synced) })
+		s.update(root, func(state *Project) {
+			before := state.Folders
+			state.Folders = foldersOf(p, Synced)
+			for i, f := range state.Folders {
+				if old := slices.IndexFunc(before, func(o Folder) bool { return o.Path == f.Path }); old >= 0 {
+					state.Folders[i].Tracked = before[old].Tracked // until it is counted again
+				}
+			}
+		})
 		repo, err := s.openRepo(ctx, root)
 		fail(err)
 		ignored := err == nil
@@ -41,6 +49,33 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 		}
 	}
 	s.conclude(ctx, root)
+}
+
+// starting is what to show of the folders until the project has been read and
+// Drive has answered, which takes seconds: the same ones, with the first upload
+// looking for changes.
+func starting(folders []Folder) []Folder {
+	first := true
+	for i, f := range folders {
+		next := Folder{Path: f.Path, To: f.To, Account: f.Account, Status: f.Status, InUse: []string{}, Tracked: f.Tracked}
+		if f.To == project.Cloud {
+			next.Status = Queued
+			if first {
+				next.Status, first = Syncing, false
+			}
+		}
+		folders[i] = next
+	}
+	return folders
+}
+
+// settle gives the folders that a sync didn't get to another status.
+func settle(state *Project, status Status) {
+	for i, f := range state.Folders {
+		if f.Status == Syncing || f.Status == Queued {
+			state.Folders[i].Status = status
+		}
+	}
 }
 
 // prepare loads a project and settles where its cloud folders go.
@@ -227,11 +262,15 @@ func push(ctx context.Context, repo *gitrepo.Repo) error {
 // conclude sums a sync up.
 func (s *Syncer) conclude(ctx context.Context, root string) {
 	if ctx.Err() != nil {
-		s.update(root, func(state *Project) { state.Status = Idle })
+		s.update(root, func(state *Project) {
+			state.Status = Idle
+			settle(state, Queued)
+		})
 		return // it didn't get to the end
 	}
 	var status Status
 	s.update(root, func(state *Project) {
+		settle(state, Idle)
 		state.Status = Synced
 		if slices.ContainsFunc(state.Folders, func(f Folder) bool { return f.Status == WillRetry }) {
 			state.Status = WillRetry
