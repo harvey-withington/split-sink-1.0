@@ -61,5 +61,15 @@ func TestClone(t *testing.T) {
 		if _, err := os.Stat(left); !os.IsNotExist(err) {
 			t.Errorf("%s: something was left: %v", name, err)
 		}
+		// An empty folder that was there stays, and stays empty.
+		if err := os.Mkdir(left, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := clone(left); err == nil {
+			t.Errorf("%s: worked in an empty folder", name)
+		}
+		if entries, err := os.ReadDir(left); err != nil || len(entries) != 0 {
+			t.Errorf("%s: the empty folder: %v %v", name, entries, err)
+		}
 	}
 }

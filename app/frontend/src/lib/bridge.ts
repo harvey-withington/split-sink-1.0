@@ -164,7 +164,9 @@ export interface AppBindings {
   StopTracking(root: string, path: string): Promise<void>
   Download(root: string, path: string): Promise<void>
   UploadAnyway(root: string, path: string): Promise<void>
-  CloneProject(address: string, parent: string): Promise<string>
+  /** Where CloneProject would put the project; '' if it couldn't. */
+  CloneFolder(address: string, folder: string): Promise<string>
+  CloneProject(address: string, folder: string): Promise<string>
   CancelClone(): Promise<void>
   Separate(root: string): Promise<void>
   Sync(root: string): Promise<void>

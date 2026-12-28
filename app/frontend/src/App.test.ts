@@ -97,6 +97,7 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     StopTracking: done(),
     Download: done(),
     UploadAnyway: done(),
+    CloneFolder: vi.fn(async (_address: string, folder: string) => folder),
     CloneProject: vi.fn(async () => root),
     CancelClone: done(),
     Separate: done(),
@@ -309,6 +310,7 @@ test('after a clone, missing folders can be downloaded', async () => {
   expect(await button('Clone')).toBeDisabled()
   await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
   await userEvent.click(await button('Choose…'))
+  expect(await screen.findByText('Project folder:')).toHaveTextContent('D:\\')
   emit({ ...base, projects: [cloned] })
   await userEvent.click(await button('Clone'))
   expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')

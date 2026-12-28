@@ -11,20 +11,38 @@ import (
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 )
 
-// CloneProject clones the repository at address into a new folder in parent,
-// adds it as a project and returns its folder. That is "" if it was cancelled,
-// or if it is a copy of a project on this PC, which the window then asks about.
-func (a *App) CloneProject(address, parent string) (string, error) {
+// CloneFolder is the project folder that CloneProject would make: folder itself
+// if that is empty, or else a new one in it, named after the repository. It is
+// "" while the address or the folder is of no use.
+func (a *App) CloneFolder(address, folder string) string {
+	entries, err := os.ReadDir(folder)
+	if err != nil {
+		return ""
+	}
+	// A whole drive can't be a project, even an empty one.
+	if len(entries) == 0 && len(parents(folder)) > 0 {
+		return folder
+	}
 	name, err := gitrepo.CloneName(address)
 	if err != nil {
+		return ""
+	}
+	return filepath.Join(folder, name)
+}
+
+// CloneProject clones the repository at address to the folder that CloneFolder
+// says, adds it as a project and returns its folder. That is "" if it was cancelled,
+// or if it is a copy of a project on this PC, which the window then asks about.
+func (a *App) CloneProject(address, folder string) (string, error) {
+	if _, err := gitrepo.CloneName(address); err != nil {
 		return "", err
 	}
-	if info, err := os.Stat(parent); err != nil {
+	if info, err := os.Stat(folder); err != nil {
 		return "", err
 	} else if !info.IsDir() {
-		return "", errors.New(parent + " isn't a folder")
+		return "", errors.New(folder + " isn't a folder")
 	}
-	if outer, err := project.FindRoot(parent); err == nil {
+	if outer, err := project.FindRoot(folder); err == nil {
 		return "", fmt.Errorf("that folder is in the project %s; choose one outside it", outer)
 	} else if !errors.Is(err, project.ErrNotProject) {
 		return "", err
@@ -45,7 +63,10 @@ func (a *App) CloneProject(address, parent string) (string, error) {
 		a.mu.Unlock()
 	}()
 
-	dir := filepath.Join(parent, name)
+	dir := a.CloneFolder(address, folder)
+	if dir == "" {
+		return "", errors.New("can't read the folder " + folder)
+	}
 	if err := gitrepo.Clone(ctx, address, dir); err != nil {
 		if ctx.Err() != nil {
 			return "", nil

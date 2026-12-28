@@ -34,7 +34,23 @@ func TestCloneProject(t *testing.T) {
 		}
 	}
 
+	// An empty folder becomes the project folder.
+	empty := filepath.Join(t.TempDir(), "My film")
+	if err := os.Mkdir(empty, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if root, err := a.CloneProject(source, empty); err != nil || root != empty {
+		t.Errorf("an empty folder: %q %v", root, err)
+	}
+	if err := s.Forget(empty); err != nil {
+		t.Fatal(err)
+	}
+
+	// In any other, the project gets a folder of its own.
 	parent := t.TempDir()
+	if err := os.WriteFile(filepath.Join(parent, "other.txt"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
 	root, err := a.CloneProject(source, parent)
 	if err != nil || root != filepath.Join(parent, "Harbour film") {
 		t.Fatalf("%q %v", root, err)

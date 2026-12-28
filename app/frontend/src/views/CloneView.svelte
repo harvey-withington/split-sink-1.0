@@ -13,7 +13,9 @@
   let { ondone, oncancel }: Props = $props()
 
   let address = $state('')
-  let parent = $state('')
+  let folder = $state('')
+  /** The project folder that this would make. */
+  let target = $state('')
   let cloning = $state(false)
   let gitMissing = $state(false)
 
@@ -26,9 +28,17 @@
     void checkGit()
   })
 
+  $effect(() => {
+    const [from, to] = [address.trim(), folder]
+    void attempt(async () => {
+      const found = to ? await app().CloneFolder(from, to) : ''
+      if (from === address.trim() && to === folder) target = found // or it has changed since
+    })
+  })
+
   const pick = () =>
     attempt(async () => {
-      parent = (await app().PickFolder(t('clone.parentTitle'), parent)) || parent
+      folder = (await app().PickFolder(t('clone.folderTitle'), folder)) || folder
     })
 
   async function clone(event: SubmitEvent): Promise<void> {
@@ -36,7 +46,7 @@
     cloning = true
     let root = ''
     await attempt(async () => {
-      root = await app().CloneProject(address.trim(), parent)
+      root = await app().CloneProject(address.trim(), folder)
     })
     cloning = false
     if (root) ondone(root) // or it was cancelled
@@ -59,13 +69,14 @@
         <input class="wide" bind:value={address} placeholder={t('clone.addressExample')} disabled={cloning} required />
       </label>
       <label>
-        {t('clone.parent')}
+        {t('clone.folder')}
         <span class="row">
-          <input class="wide" value={parent} placeholder={t('clone.parentNone')} readonly />
+          <input class="wide" value={folder} placeholder={t('clone.folderNone')} readonly />
           <button type="button" disabled={cloning} onclick={pick}>{t('clone.choose')}</button>
         </span>
       </label>
-      <p class="muted">{t('clone.parentHint')}</p>
+      <p class="muted">{t('clone.folderHint')}</p>
+      {#if target}<p role="status">{t('clone.target')} <strong class="path">{target}</strong></p>{/if}
       {#if gitMissing}
         <p>{t('clone.gitMissing')}</p>
         <button type="button" onclick={() => attempt(() => app().DownloadGit())}>{t('version.downloadGit')}</button>
@@ -74,7 +85,7 @@
 
     {#if cloning}<p role="status">{t('clone.busy')}</p>{/if}
     <div class="row">
-      <button class="primary" disabled={cloning || gitMissing || !address.trim() || !parent}>{t('clone.start')}</button>
+      <button class="primary" disabled={cloning || gitMissing || !address.trim() || !folder}>{t('clone.start')}</button>
       <button type="button" onclick={cancel}>{t('cancel')}</button>
     </div>
   </form>
