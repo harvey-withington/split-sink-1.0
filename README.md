@@ -47,6 +47,10 @@ only shows the app files that were uploaded with it.
 | `docs/` | UI conventions and decision records |
 | `scripts/` | Build and dev helpers |
 
+## Privacy
+
+Split Sink has no server and collects nothing. See the [privacy policy](PRIVACY.md).
+
 ## Licence
 
 MIT
