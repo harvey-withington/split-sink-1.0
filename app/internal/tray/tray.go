@@ -92,7 +92,7 @@ func (t *Tray) Show(view View) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	if view.State != t.shown.State {
-		systray.SetIcon(ico(draw(view.State)))
+		systray.SetIcon(iconFor(view.State))
 		systray.SetTooltip(tooltips[view.State])
 	}
 	if view.Paused != t.shown.Paused {
@@ -137,7 +137,7 @@ func (t *Tray) Stop() {
 }
 
 func (t *Tray) build(actions Actions) {
-	systray.SetIcon(ico(draw(Idle)))
+	systray.SetIcon(iconFor(Idle))
 	systray.SetTooltip(tooltips[Idle])
 
 	// Actions run off the message loop, which they would otherwise block.

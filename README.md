@@ -35,6 +35,7 @@ npm run dev        # run the app with hot reload
 npm run build      # build it
 npm run check      # type checks and linters
 npm test           # tests
+npm run icons      # every icon file, after a change to icon/*.svg
 npm run website    # landing page on http://localhost:5180
 pwsh scripts/smoke-test.ps1   # after a build: tray, window and second launches
 ```
@@ -50,6 +51,7 @@ only shows the app files that were uploaded with it.
 |---|---|
 | `app/` | The app: Go and Wails, with a Svelte window in `app/frontend/` |
 | `website/` | The landing page, published to GitHub Pages by `.github/workflows/deploy-pages.yml` |
+| `icon/` | The icon's two drawings, for large and small sizes |
 | `docs/` | UI conventions and decision records |
 | `scripts/` | Build and dev helpers |
 

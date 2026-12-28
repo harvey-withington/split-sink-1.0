@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <!-- Placeholder: replace with the app icon (and keep app/ and website/ in step). -->
-  <rect width="64" height="64" rx="14" fill="#2563eb" />
-  <path d="M20 22h24M20 32h24M20 42h14" stroke="#fff" stroke-width="5" stroke-linecap="round" />
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- A project folder in a sink that drains to two places. After a change, run: npm run icons -->
+  <g transform="rotate(-12 128 110) translate(0 4)">
+    <path d="M52 28Q52 14 66 14H108Q116 14 121 20L132 33H190Q204 33 204 47V150H52Z" fill="#075a99" />
+    <path d="M66 46H190V150H66Z" fill="#fff" />
+    <path d="M52 76Q52 64 64 64H192Q204 64 204 76V150H52Z" fill="#0a7ac8" />
+  </g>
+  <g fill="none" stroke-width="28">
+    <path d="M88 176V198Q88 222 64 222H26" stroke="#0a7ac8" />
+    <path d="M168 176V198Q168 222 192 222H230" stroke="#f59e0b" />
+  </g>
+  <rect x="6" y="200" width="20" height="44" rx="5" fill="#075a99" />
+  <rect x="230" y="200" width="20" height="44" rx="5" fill="#c97a04" />
+  <path d="M26 126H230L216 168Q210 188 188 188H68Q46 188 40 168Z" fill="#0a7ac8" />
+  <rect x="8" y="106" width="240" height="30" rx="11" fill="#075a99" />
 </svg>

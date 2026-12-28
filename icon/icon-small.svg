@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256">
+  <!-- icon.svg for the tray and other small sizes: thicker, with less in it. -->
+  <g transform="rotate(-12 128 110)">
+    <path d="M44 22Q44 6 60 6H108Q118 6 124 14L134 28H196Q212 28 212 44V150H44Z" fill="#0a6ab2" />
+    <path d="M62 44H194V150H62Z" fill="#fff" />
+    <path d="M44 84Q44 74 54 74H202Q212 74 212 84V150H44Z" fill="#1b8fe0" />
+  </g>
+  <g fill="none" stroke-width="44">
+    <path d="M84 170V200Q84 230 54 230H4" stroke="#1b8fe0" />
+    <path d="M172 170V200Q172 230 202 230H252" stroke="#f59e0b" />
+  </g>
+  <path d="M18 122H238L224 166Q218 188 194 188H62Q38 188 32 166Z" fill="#1b8fe0" />
+  <rect x="0" y="102" width="256" height="38" rx="12" fill="#0a6ab2" />
+</svg>
