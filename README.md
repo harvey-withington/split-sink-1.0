@@ -66,6 +66,7 @@ npm run build      # build it
 npm run check      # type checks and linters
 npm test           # tests
 npm run release    # check, test, then the setup file and portable zip in dist/
+npm run publish-build   # the setup file, numbered, on a server of your own
 npm run icons      # every icon file, after a change to icon/*.svg
 npm run website    # landing page on http://localhost:5180
 pwsh scripts/smoke-test.ps1       # after a build: tray, window and second launches

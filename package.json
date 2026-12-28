@@ -18,6 +18,7 @@
     "check": "npm --workspace app/frontend run check && cd app && go vet ./...",
     "test": "npm --workspace app/frontend run test:run && cd app && go test ./...",
     "release": "pwsh -NoProfile -File scripts/release.ps1",
+    "publish-build": "node scripts/publish-build.mjs",
     "icons": "node scripts/icons.mjs",
     "website": "node scripts/serve-website.mjs"
   }
