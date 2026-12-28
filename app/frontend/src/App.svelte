@@ -1,133 +1,125 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import ConfirmDialog from './components/ConfirmDialog.svelte'
+  import Rail from './components/Rail.svelte'
   import Toasts from './components/Toasts.svelte'
-  import { app, onState, type AppState, type Request } from './lib/bridge'
-  import { t } from './lib/i18n'
+  import { Accordion } from './lib/accordion.svelte'
+  import { app, onFolderDrop, onState, type AppState, type Request } from './lib/bridge'
+  import { pathKey } from './lib/tree'
   import { attempt, showToast } from './lib/ui.svelte'
   import NoticeView from './views/NoticeView.svelte'
   import ProjectsView from './views/ProjectsView.svelte'
-  import ProjectView from './views/ProjectView.svelte'
-  import SettingsView from './views/SettingsView.svelte'
+  import SettingsDialog, { type SettingsTab } from './views/SettingsDialog.svelte'
   import SyncToView from './views/SyncToView.svelte'
 
   type View =
-    | { name: 'projects' }
-    | { name: 'settings' }
-    | { name: 'project'; root: string }
+    | { name: 'projects'; target: { root: string; at: 'project' | 'version' } | null }
     | { name: 'syncTo'; folder: string }
     | { name: 'notice'; request: Request }
 
   let current = $state<AppState | null>(null)
-  let view = $state<View>({ name: 'projects' })
+  let view = $state<View>({ name: 'projects', target: null })
+  let settings = $state<SettingsTab | null>(null)
   let handled = 0
 
-  const project = $derived.by(() => {
-    if (view.name !== 'project') return undefined
-    const root = view.root.toLowerCase()
-    return current?.projects.find((p) => p.root.toLowerCase() === root)
-  })
+  const folds = new Accordion('split-sink-project-fold-mode')
 
   function receive(next: AppState): void {
     current = next
     if (next.request && next.request.id > handled) {
       handled = next.request.id
-      view = viewFor(next.request)
+      settings = null
+      answer(next.request)
     }
   }
 
-  function viewFor(request: Request): View {
+  function answer(request: Request): void {
     switch (request.kind) {
       case 'syncTo':
-        return { name: 'syncTo', folder: request.path }
+        return syncTo(request.path)
       case 'project':
-        return { name: 'project', root: request.path }
+        return openProject(request.path)
+      case 'saveVersion':
+        return openProject(request.path, 'version')
       case 'problem':
         showToast(request.detail, 'error')
-        return { name: 'projects' }
+        return openProjects()
       default:
-        return { name: 'notice', request }
+        view = { name: 'notice', request }
     }
   }
 
   const refresh = () => attempt(async () => receive(await app().State()))
-  const openProject = (root: string) => (view = { name: 'project', root })
-  const openProjects = () => (view = { name: 'projects' })
-  const syncTo = (folder: string) => (view = { name: 'syncTo', folder })
+
+  function openProject(root: string, at: 'project' | 'version' = 'project'): void {
+    folds.open(pathKey(root), current?.projects.map((project) => pathKey(project.root)) ?? [])
+    view = { name: 'projects', target: { root, at } }
+  }
+
+  function openProjects(): void {
+    view = { name: 'projects', target: null }
+  }
+
+  function syncTo(folder: string): void {
+    view = { name: 'syncTo', folder }
+  }
+
+  const addDropped = (folders: string[]) =>
+    attempt(async () => {
+      for (const folder of folders) openProject(await app().AddProject(folder))
+    })
 
   onMount(() => {
     void refresh()
-    return onState(receive)
+    const stops = [onState(receive), onFolderDrop(addDropped)]
+    return () => stops.forEach((stop) => stop())
   })
 </script>
 
 <!-- Settings can change outside the window, such as a new google-client.json. -->
 <svelte:window onfocus={refresh} />
 
-<header>
-  <strong>{t('title')}</strong>
-  <nav>
-    <button aria-current={view.name !== 'settings' ? 'page' : undefined} onclick={openProjects}>
-      {t('nav.projects')}
-    </button>
-    <button aria-current={view.name === 'settings' ? 'page' : undefined} onclick={() => (view = { name: 'settings' })}>
-      {t('nav.settings')}
-    </button>
-  </nav>
-</header>
-
-<main>
-  {#if current}
-    {#if view.name === 'settings'}
-      <SettingsView state={current} />
-    {:else if view.name === 'syncTo'}
-      {#key view.folder}
-        <SyncToView state={current} folder={view.folder} ondone={openProject} oncancel={openProjects} />
-      {/key}
-    {:else if view.name === 'notice'}
-      <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
-    {:else if project}
-      {#key project.root}
-        <ProjectView
-          {project}
-          accounts={current.accounts}
-          onsettings={() => (view = { name: 'settings' })}
-          onsyncto={syncTo}
-          onback={openProjects}
+<div class="shell">
+  <Rail settingsOpen={settings !== null} onprojects={openProjects} onsettings={() => (settings = 'general')} />
+  <main>
+    {#if current}
+      {#if view.name === 'syncTo'}
+        {#key view.folder}
+          <SyncToView state={current} folder={view.folder} ondone={openProject} oncancel={openProjects} />
+        {/key}
+      {:else if view.name === 'notice'}
+        <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
+      {:else}
+        <ProjectsView
+          state={current}
+          {folds}
+          target={view.target}
+          onadded={openProject}
+          onconnect={() => (settings = 'accounts')}
         />
-      {/key}
-    {:else}
-      <ProjectsView state={current} onopen={openProject} />
+      {/if}
     {/if}
-  {/if}
-</main>
+  </main>
+</div>
 
+<!-- Outside an open dialog nothing can be clicked, so messages go in it. -->
+{#if current && settings}
+  <SettingsDialog state={current} tab={settings} onclose={() => (settings = null)}><Toasts /></SettingsDialog>
+{:else}
+  <Toasts />
+{/if}
 <ConfirmDialog />
-<Toasts />
 
 <style>
-  header {
+  .shell {
     display: flex;
-    align-items: center;
-    justify-content: space-between;
-    padding: 10px 20px;
-    border-bottom: 1px solid var(--border);
-    background: var(--surface);
-  }
-
-  nav button {
-    border-color: transparent;
-  }
-
-  nav button[aria-current] {
-    border-bottom-color: var(--accent);
-    border-radius: 0;
-    font-weight: 600;
+    height: 100vh;
   }
 
   main {
-    max-width: 760px;
-    margin: 0 auto;
-    padding: 20px;
+    flex: 1;
+    min-width: 0;
+    border-left: 1px solid var(--border-muted);
+    background: var(--bg-surface);
   }
 </style>

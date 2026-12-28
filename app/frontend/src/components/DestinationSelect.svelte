@@ -53,8 +53,8 @@
   }
 </script>
 
-<select {value} aria-label={t('destination.label', { path })} onchange={(event) => choose(event.currentTarget)}>
-  <option value="git">{t('to.git')}</option>
+<select class={{ quiet: to === 'git' }} {value} aria-label={t('destination.label', { path })} onchange={(event) => choose(event.currentTarget)}>
+  <option value="git">{t('to.default')}</option>
   {#each accounts as name (name)}
     <option value={`cloud:${name}`}>{t('to.cloud', { account: name })}</option>
   {/each}
@@ -64,5 +64,28 @@
   {#if accounts.length === 0}
     <option disabled>{t('destination.noAccount')}</option>
   {/if}
-  <option value="nowhere">{t('syncTo.nowhere')}</option>
+  <option value="nowhere">{t('to.nowhere')}</option>
 </select>
+
+<style>
+  /* As wide as what is chosen, not as the longest choice. */
+  select {
+    flex: none;
+    field-sizing: content;
+    max-width: 260px;
+    padding: 3px 6px;
+    border-color: transparent;
+    background-color: var(--accent-glow-3);
+    color: var(--accent-light);
+  }
+
+  select:hover {
+    border-color: var(--border-hover);
+  }
+
+  /* The default is nothing to look at: only the exceptions stand out. */
+  .quiet {
+    background-color: transparent;
+    color: var(--text-secondary);
+  }
+</style>

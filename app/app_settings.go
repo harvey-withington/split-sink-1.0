@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
+	"os"
 	"os/exec"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
@@ -37,6 +40,7 @@ func (a *App) Connect(nickname string) error {
 	if err != nil {
 		return err
 	}
+	a.refreshMenu()
 	a.show()
 	a.changed()
 	return nil
@@ -56,17 +60,54 @@ func (a *App) Disconnect(nickname string) error {
 	if err := a.cloud.Remove(nickname); err != nil {
 		return err
 	}
+	a.refreshMenu()
 	a.changed()
 	return nil
 }
 
+// refreshMenu brings the accounts in Explorer's menu up to date. A trial run
+// with settings of its own leaves the real menu alone.
+func (a *App) refreshMenu() {
+	if os.Getenv(dataDirVariable) != "" || !a.shell.On(shell.ExplorerMenu) {
+		return
+	}
+	if err := a.shell.SetExplorerMenu(true, a.cloud.Accounts()); err != nil {
+		slog.Error("Explorer menu", "error", err)
+	}
+}
+
 // SetFeature turns the Explorer menu or starting with Windows on or off.
 func (a *App) SetFeature(feature shell.Feature, on bool) error {
-	if err := a.shell.Set(feature, on); err != nil {
+	var err error
+	switch feature {
+	case shell.ExplorerMenu:
+		err = a.shell.SetExplorerMenu(on, a.cloud.Accounts())
+	case shell.StartWithWindows:
+		err = a.shell.SetStartWithWindows(on)
+	default:
+		err = fmt.Errorf("unknown feature %q", feature)
+	}
+	if err != nil {
 		return err
 	}
 	a.changed()
 	return nil
+}
+
+// GitIdentity is whose name goes on versions.
+type GitIdentity struct {
+	GitMissing bool   `json:"gitMissing"`
+	Name       string `json:"name"`
+	Email      string `json:"email"`
+}
+
+// GetGitIdentity reads the name and address from the user's git settings.
+func (a *App) GetGitIdentity() (GitIdentity, error) {
+	name, email, err := gitrepo.Identity(a.work)
+	if errors.Is(err, gitrepo.ErrGitMissing) {
+		return GitIdentity{GitMissing: true}, nil
+	}
+	return GitIdentity{Name: name, Email: email}, err
 }
 
 // SetGitIdentity tells git whose name to put on versions.

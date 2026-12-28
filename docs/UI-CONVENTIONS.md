@@ -4,6 +4,9 @@ This is a contract. Update it in the same change as any shared component,
 token or pattern, and keep the prop tables and keyboard behaviour in step
 with the code.
 
+Split Sink is a sibling of Folder Templates: same tokens, rail, cards and
+buttons. Its folding lists and settings work as in UNCLI and BRUV.
+
 ## Ground rules
 
 - Svelte 5 runes, typed props via `interface Props`, strict TypeScript,
@@ -18,43 +21,64 @@ with the code.
   logged. No `alert()` or `confirm()`: destructive actions go through
   `ConfirmDialog`.
 - Keyed `{#each}` blocks use stable ids, never the index.
-- Shared DOM behaviours (click-outside, focus trap, drag) are actions in
-  `lib/actions.ts`. Reordering is drag and drop, not up/down buttons.
+- Shared DOM behaviours are attachments in `lib/attachments.ts`. Reordering is drag and drop, not up/down buttons.
 
 ## Tokens
 
+Dark is the default; `[data-theme='light']` on `<html>` is light. The theme
+(Match Windows, Dark, Light) is kept on this PC by `lib/theme.svelte.ts`.
+
 | Token | Use |
 |---|---|
-| `--bg` | Window background |
-| `--surface` | Panels and cards |
-| `--text` / `--text-muted` | Body and secondary text |
-| `--border` | Dividers and outlines |
-| `--accent` | Primary actions, focus, selection |
-| `--on-accent` | Text on `--accent` |
-| `--danger` / `--on-danger` | Destructive actions and errors; text on them |
-| `--overlay` | Behind a dialog |
-| `--radius` / `--gap` | Corners and spacing |
+| `--bg-base` / `--bg-surface` / `--bg-elevated` | Rail / content / cards, dialogs |
+| `--bg-subtle` / `--bg-subtle-hover` | Buttons and rows; the same under the pointer |
+| `--bg-overlay` / `--shadow` | Behind and around a dialog |
+| `--border` / `--border-muted` / `--border-hover` | Controls / dividers and cards / under the pointer |
+| `--text-primary` / `--text-body` / `--text-secondary` / `--text-muted` | Titles / text / hints / icons and what can't be changed |
+| `--accent` / `--accent-hover` / `--accent-light` / `--accent-glow-3` | Primary buttons and focus / hover / text on a tint / the tint |
+| `--danger` / `--danger-text` / `--warning-text` | Destructive buttons / errors / needs the user |
+| `--on-color` | Text on `--accent` and `--danger` |
+| `--radius` / `--radius-card` / `--gap` / `--duration` | Corners, spacing, transitions |
+
+Shared classes in `app.css`: `.page` (a view that asks one question), `.card`,
+`.row`, `.check`, `button.primary`, `button.danger`, `button.icon`. Icons come
+from `@lucide/svelte/icons/<name>`, one import each: the package's index loads
+every icon and makes the tests take minutes.
 
 ## Components
 
-Views (`src/views/`) fill the window, one at a time; `App.svelte` picks which.
-Shared pieces are in `src/components/`:
+`App.svelte` shows the rail and one view (`src/views/`). `SettingsDialog` opens
+over it. Shared pieces are in `src/components/`:
 
 | Component | Props | Notes |
 |---|---|---|
+| `Rail` | `settingsOpen`, `onprojects`, `onsettings` | The icons at the left |
+| `ProjectCard` | `project`, `accounts`, `open`, `reveal?`, `ontoggle`, `onconnect` | Folds to a one-line summary. Loads nothing until it is open and on screen: there can be hundreds |
+| `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out |
+| `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, files in use or still in git |
+| `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
+| `SaveVersion` | `root`, `folders`, `active`, `asked?` | `asked` goes to the note |
+| `FoldToolbar` | `single`, `disabled?`, `onexpand`, `oncollapse`, `ontogglemode` | Beside any list that folds, with an `Accordion` |
+| `SettingsTabs` | `tabs`, `active`, `onselect` | |
+| `SettingsFold` | `id`, `title`, `summary`, `warn?` | A section of a settings tab; the summary says how it is set |
 | `ConfirmDialog` | none; driven by `confirmAction({ title, message, confirmLabel, danger? })` | Resolves `true`/`false`; Enter confirms, Escape cancels |
-| `Toasts` | none; driven by `showToast(message, kind)` | Errors stay until dismissed |
+| `Toasts` | none; driven by `showToast(message, kind)` | Errors stay until dismissed. An open dialog holds its own, or they couldn't be clicked |
 | `StatusMark` | `status` | A symbol and a word, never colour alone |
 | `ProblemText` | `problem` | Words for a problem code from Go |
-| `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
 | `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects a Google account, or says why it can't |
-
+| `GoogleClient` | `state` | Whether the Google client file is there, and where it goes |
 ## Behaviours
 
 | Helper | Where | Use |
 |---|---|---|
 | `attempt(action)` | `lib/ui.svelte.ts` | Every call to Go: shows its error, returns whether it worked |
 | `t(key, values)` / `tn(key, count, values)` | `lib/i18n.ts` | Text; `tn` picks the `.one` or `.other` form |
+| `Accordion` | `lib/accordion.svelte.ts` | What is open in a list that folds, one at a time or many |
+| `onScreen(callback)` | `lib/attachments.ts` | Whether an element is on screen |
+
+Everything the window does with folders can also be done from Explorer's menu,
+which answers in notifications (`app_explorer.go`). It opens the window only to
+ask something.
 
 Go sends problems as codes, which `problem.<code>` puts into words. A code
 that needs the user to do something gets a button beside it.
@@ -64,3 +88,6 @@ that needs the user to do something gets a button beside it.
 | Keys | Where | Does |
 |---|---|---|
 | Escape | Dialogs, popovers | Closes the topmost layer only |
+| Up, Down, Home, End | Folder tree, settings tabs | Moves between rows or tabs |
+| Right, Left | Folder tree | Opens or closes a folder, or goes into or out of it |
+| Enter, Space | Folder tree | Opens or closes a folder |

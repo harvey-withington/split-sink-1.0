@@ -14,9 +14,10 @@ $log = Join-Path $data 'split-sink.log'
 $plain = Join-Path $data 'plain\assets'
 $project = Join-Path $data 'Présentation été'
 $inProject = Join-Path $project '日本'
-[void](New-Item -ItemType Directory -Force $plain, $inProject, "$project\.split-sink")
+$fresh = Join-Path $data 'new project'
+[void](New-Item -ItemType Directory -Force $plain, $inProject, $fresh, "$project\.split-sink", "$project\footage\day 1", "$project\notes")
 Set-Content "$plain\clip.txt" 'a clip'
-Set-Content "$project\.split-sink\project.json" '{"version":1,"name":"Smoke test","routes":[{"path":"日本","to":"nowhere"}]}'
+Set-Content "$project\.split-sink\project.json" '{"version":1,"name":"Smoke test","routes":[{"path":"日本","to":"nowhere"},{"path":"footage/day 1","to":"nowhere"}]}'
 $ours = [Collections.Generic.List[Diagnostics.Process]]::new()
 $failed = 0
 
@@ -86,15 +87,6 @@ try {
     "      after $($timer.ElapsedMilliseconds) ms"
     Assert-That 'the tray icon is there' { $script:tray = [Win]::Find($main.Id, 'SystrayClass', $null); $tray -ne 0 -and [Win]::HasIcon($tray, $trayIconId) }
 
-    if ($Screenshot) {
-        Start-Sleep 3
-        $r = [Win+Rect]::new(); [void][Win]::GetWindowRect($window, [ref]$r)
-        $bitmap = [Drawing.Bitmap]::new($r.R - $r.L, $r.B - $r.T)
-        $graphics = [Drawing.Graphics]::FromImage($bitmap); $dc = $graphics.GetHdc()
-        [void][Win]::PrintWindow($window, $dc, 2); $graphics.ReleaseHdc($dc)
-        $bitmap.Save($Screenshot); $graphics.Dispose(); $bitmap.Dispose()
-    }
-
     [void][Win]::PostMessage($window, $WM_CLOSE, 0, 0)
     Assert-That 'closing the window hides it' { -not [Win]::IsWindowVisible($window) }
     Assert-That 'and the app keeps running' { -not $main.HasExited }
@@ -108,6 +100,28 @@ try {
     Start-Sleep -Milliseconds 500
     Assert-That 'Sync now leaves the window hidden' { -not [Win]::IsWindowVisible($window) } 1
 
+    # What Explorer's menu does without the window.
+    [void](Start-App '--send-to', 'git', $inProject)
+    Assert-That 'Default (git) takes the folder out of the project file' { (Get-Content "$project\.split-sink\project.json" -Raw) -notmatch '日本' }
+    [void](Start-App '--add-project', $fresh)
+    Assert-That 'Make this a project does' { Test-Path "$fresh\.split-sink\project.json" }
+    Assert-That 'each is answered in a notification' { @(Get-Content $log | Where-Object { $_ -match 'level=INFO msg=notification' }).Count -ge 3 }
+    Start-Sleep -Milliseconds 500
+    Assert-That 'which Windows accepts' { -not (Get-Content $log | Where-Object { $_ -match 'level=ERROR' }) } 1
+    Assert-That 'with the window still hidden' { -not [Win]::IsWindowVisible($window) } 1
+    [void](Start-App '--open-project', $inProject)
+    Assert-That 'Open in Split Sink shows the window' { [Win]::IsWindowVisible($window) }
+    if ($Screenshot) {
+        Start-Sleep 3
+        $r = [Win+Rect]::new(); [void][Win]::GetWindowRect($window, [ref]$r)
+        $bitmap = [Drawing.Bitmap]::new($r.R - $r.L, $r.B - $r.T)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap); $dc = $graphics.GetHdc()
+        [void][Win]::PrintWindow($window, $dc, 2); $graphics.ReleaseHdc($dc)
+        $bitmap.Save($Screenshot); $graphics.Dispose(); $bitmap.Dispose()
+    }
+
+    [void][Win]::PostMessage($window, $WM_CLOSE, 0, 0)
+    [void](Wait-Until { -not [Win]::IsWindowVisible($window) })
     [void](Start-App '--sync-to', $plain)
     Assert-That 'Sync to… shows the window again' { [Win]::IsWindowVisible($window) }
     # Windows only gives focus to launches from the app in front, which this script

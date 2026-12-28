@@ -20,19 +20,21 @@
   const makeProject = () => attempt(async () => ondone(await app().AddProject(request.path)))
 </script>
 
-{#if request.kind === 'copied'}
-  <h1>{t('notice.copiedTitle')}</h1>
-  <p>{t('notice.copied', { path: request.path, original: request.detail })}</p>
-{:else}
-  <h1>{t('notice.notProjectTitle')}</h1>
-  <p>{t('notice.notProject', { path: request.path })}</p>
-{/if}
-<div class="row">
+<div class="page">
   {#if request.kind === 'copied'}
-    <button class="primary" onclick={separate}>{t('notice.separate')}</button>
+    <h1>{t('notice.copiedTitle')}</h1>
+    <p>{t('notice.copied', { path: request.path, original: request.detail })}</p>
   {:else}
-    <button class="primary" onclick={makeProject}>{t('notice.makeProject')}</button>
-    <button onclick={() => onsyncto(request.path)}>{t('notice.partOfProject')}</button>
+    <h1>{t('notice.notProjectTitle')}</h1>
+    <p>{t('notice.notProject', { path: request.path })}</p>
   {/if}
-  <button onclick={oncancel}>{t('cancel')}</button>
+  <div class="row">
+    {#if request.kind === 'copied'}
+      <button class="primary" onclick={separate}>{t('notice.separate')}</button>
+    {:else}
+      <button class="primary" onclick={makeProject}>{t('notice.makeProject')}</button>
+      <button onclick={() => onsyncto(request.path)}>{t('notice.partOfProject')}</button>
+    {/if}
+    <button onclick={oncancel}>{t('cancel')}</button>
+  </div>
 </div>

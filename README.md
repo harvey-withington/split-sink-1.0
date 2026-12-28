@@ -17,7 +17,13 @@ Download the latest release from
 
 ## Use
 
-<!-- The two or three things people do first. -->
+1. Connect a Google account and turn on the Explorer menu, both in Settings.
+2. Right-click your main project folder and choose **Split Sink > Make this a
+   project**. On Windows 11 it is under **Show more options**.
+3. Everything goes to git unless you say otherwise: right-click a folder in the
+   project to send it to Google Drive or nowhere, then choose **Sync now**.
+
+The window does the same, with all your projects and their folders in one place.
 
 ## Building
 

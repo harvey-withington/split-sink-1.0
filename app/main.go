@@ -57,12 +57,17 @@ func run() error {
 		return err
 	}
 	return wails.Run(&options.App{
-		Title:       "Split Sink",
-		Width:       760,
-		Height:      640,
-		MinWidth:    480,
-		MinHeight:   400,
-		StartHidden: !first.ShowsWindow(),
+		Title:     "Split Sink",
+		Width:     1040,
+		Height:    700,
+		MinWidth:  720,
+		MinHeight: 480,
+		// --bg-base, so the window doesn't flash white as it opens.
+		BackgroundColour: &options.RGBA{R: 24, G: 24, B: 27, A: 255},
+		DragAndDrop:      &options.DragAndDrop{EnableFileDrop: true},
+		// The app shows it when a launch asks for it. Wails would do so whenever the
+		// page has loaded, even if the user has closed it by then.
+		StartHidden: true,
 		// Closing the window leaves the app in the tray.
 		HideWindowOnClose: true,
 		AssetServer:       &assetserver.Options{Assets: assets},
@@ -82,10 +87,13 @@ func run() error {
 	})
 }
 
-// dataDir is %APPDATA%\SplitSink, or SPLITSINK_DATA_DIR for trying the app
-// without touching the real one.
+// dataDirVariable moves the app's settings, for trying it without touching the
+// real ones.
+const dataDirVariable = "SPLITSINK_DATA_DIR"
+
+// dataDir is %APPDATA%\SplitSink, or what dataDirVariable says.
 func dataDir() (string, error) {
-	dir := os.Getenv("SPLITSINK_DATA_DIR")
+	dir := os.Getenv(dataDirVariable)
 	if dir == "" {
 		base, err := os.UserConfigDir()
 		if err != nil {

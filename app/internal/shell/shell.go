@@ -15,20 +15,55 @@ import (
 type Feature string
 
 const (
-	// ExplorerMenu is Sync to… and Sync now when right-clicking a folder.
+	// ExplorerMenu is the Split Sink menu when right-clicking a folder, or the
+	// empty space in one.
 	ExplorerMenu Feature = "explorerMenu"
 	// StartWithWindows starts the app in the tray.
 	StartWithWindows Feature = "startWithWindows"
 )
 
-// Explorer draws its own menu, so these strings live here and not in the
-// frontend's locales.
-var verbs = []struct{ key, label, flag string }{
-	{"SplitSink.SyncTo", "Sync to…", "--sync-to"},
-	{"SplitSink.SyncNow", "Sync now", "--sync-now"},
+const (
+	runValue = "SplitSink"
+	menuKey  = "SplitSink"
+	// separatorBefore is ECF_SEPARATORBEFORE.
+	separatorBefore = 0x20
+	// maxAccounts keeps the menu within the 16 items Explorer shows.
+	maxAccounts = 9
+)
+
+// legacyKeys are the menu entries of the first builds.
+var legacyKeys = []string{"SplitSink.SyncTo", "SplitSink.SyncNow"}
+
+// places are where the menu appears, and how Explorer passes the folder.
+var places = []struct{ path, folder string }{
+	{`Directory\shell\`, `"%1"`},
+	{`Directory\Background\shell\`, `"%V"`},
 }
 
-const runValue = "SplitSink"
+type item struct {
+	key, label, args string
+	separator        bool
+}
+
+// items is the menu. Explorer draws it, so these strings live here and not in
+// the frontend's locales.
+func items(accounts []string) []item {
+	var menu []item
+	for i, account := range accounts[:min(len(accounts), maxAccounts)] {
+		menu = append(menu, item{key: fmt.Sprintf("1%d", i), label: "Google Drive (" + account + ")", args: "--send-to cloud:" + account})
+	}
+	if len(accounts) == 0 {
+		menu = append(menu, item{key: "10", label: "Google Drive…", args: "--sync-to"})
+	}
+	return append(menu,
+		item{key: "20", label: "Nowhere, this PC only", args: "--send-to nowhere"},
+		item{key: "21", label: "Default (git)", args: "--send-to git"},
+		item{key: "30", label: "Sync now", args: "--sync-now", separator: true},
+		item{key: "31", label: "Save version…", args: "--save-version"},
+		item{key: "32", label: "Open in Split Sink", args: "--open-project"},
+		item{key: "40", label: "Make this a project", args: "--add-project", separator: true},
+	)
+}
 
 // Shell is where one executable is registered, under HKEY_CURRENT_USER.
 type Shell struct {
@@ -51,53 +86,53 @@ func Open() (*Shell, error) {
 func (s *Shell) On(f Feature) bool {
 	switch f {
 	case ExplorerMenu:
-		for _, verb := range verbs {
-			if !s.isOurs(s.verbPath(verb.key)+`\command`, "") {
-				return false
-			}
-		}
-		return true
+		return s.isOurs(s.key(places[0].path+menuKey+`\shell\30\command`), "") ||
+			s.isOurs(s.key(places[0].path+legacyKeys[1]+`\command`), "")
 	case StartWithWindows:
 		return s.isOurs(s.run, runValue)
 	}
 	return false
 }
 
-// Set turns a feature on or off.
-func (s *Shell) Set(f Feature, on bool) error {
-	switch f {
-	case ExplorerMenu:
-		for _, verb := range verbs {
-			if err := s.setVerb(verb.key, verb.label, verb.flag, on); err != nil {
-				return err
+// SetExplorerMenu puts the menu in Explorer, with the accounts as
+// destinations, or takes it out.
+func (s *Shell) SetExplorerMenu(on bool, accounts []string) error {
+	var errs []error
+	for _, place := range places {
+		for _, key := range append([]string{menuKey}, legacyKeys...) {
+			errs = append(errs, deleteTree(s.key(place.path+key)))
+		}
+		if !on {
+			continue
+		}
+		menu := s.key(place.path + menuKey)
+		errs = append(errs,
+			setValue(menu, "MUIVerb", "Split Sink"),
+			setValue(menu, "Icon", `"`+s.exe+`",0`),
+			setValue(menu, "SubCommands", ""), // empty: the items are in the keys below
+		)
+		for _, it := range items(accounts) {
+			path := menu + `\shell\` + it.key
+			errs = append(errs, setValue(path, "MUIVerb", it.label), setValue(path+`\command`, "", s.command(it.args+" "+place.folder)))
+			if it.separator {
+				errs = append(errs, setNumber(path, "CommandFlags", separatorBefore))
 			}
 		}
-		return nil
-	case StartWithWindows:
-		if !on {
-			return deleteValue(s.run, runValue)
-		}
-		return setValue(s.run, runValue, s.command("--tray"))
 	}
-	return fmt.Errorf("unknown feature %q", f)
+	return errors.Join(errs...)
+}
+
+// SetStartWithWindows starts the app in the tray at sign-in, or stops that.
+func (s *Shell) SetStartWithWindows(on bool) error {
+	if !on {
+		return deleteValue(s.run, runValue)
+	}
+	return setValue(s.run, runValue, s.command("--tray"))
 }
 
 func (s *Shell) command(args string) string { return `"` + s.exe + `" ` + args }
 
-func (s *Shell) verbPath(key string) string { return s.classes + `\Directory\shell\` + key }
-
-func (s *Shell) setVerb(key, label, flag string, on bool) error {
-	path := s.verbPath(key)
-	if !on {
-		return errors.Join(deleteKey(path+`\command`), deleteKey(path))
-	}
-	return errors.Join(
-		setValue(path, "", label),
-		setValue(path, "Icon", `"`+s.exe+`",0`),
-		setValue(path+`\command`, "", s.command(flag+` "%1"`)),
-	)
-}
-
+func (s *Shell) key(path string) string { return s.classes + `\` + path }
 func (s *Shell) isOurs(path, name string) bool {
 	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
 	if err != nil {
@@ -126,10 +161,33 @@ func deleteValue(path, name string) error {
 	return unlessMissing(err)
 }
 
-func deleteKey(path string) error {
-	return unlessMissing(registry.DeleteKey(registry.CURRENT_USER, path))
+func setNumber(path, name string, value uint32) error {
+	k, _, err := registry.CreateKey(registry.CURRENT_USER, path, registry.SET_VALUE)
+	if err != nil {
+		return err
+	}
+	defer k.Close()
+	return k.SetDWordValue(name, value)
 }
 
+// deleteTree deletes a key and everything in it.
+func deleteTree(path string) error {
+	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.ENUMERATE_SUB_KEYS)
+	if err != nil {
+		return unlessMissing(err)
+	}
+	names, err := k.ReadSubKeyNames(-1)
+	k.Close()
+	if err != nil {
+		return err
+	}
+	for _, name := range names {
+		if err := deleteTree(path + `\` + name); err != nil {
+			return err
+		}
+	}
+	return unlessMissing(registry.DeleteKey(registry.CURRENT_USER, path))
+}
 func unlessMissing(err error) error {
 	if errors.Is(err, registry.ErrNotExist) {
 		return nil

@@ -100,8 +100,30 @@ func TestAddProject(t *testing.T) {
 	if list := s.Projects(); len(list) != 1 || list[0].Name != "video" {
 		t.Errorf("projects: %+v", list)
 	}
-	if got, err := a.Subfolders(root); err != nil || !reflect.DeepEqual(got, []string{"assets", "cache"}) {
-		t.Errorf("subfolders: %q %v", got, err)
+	want := []Subfolder{{Path: "assets", Name: "assets", HasFolders: true}, {Path: "cache", Name: "cache"}}
+	if got, err := a.Subfolders(root, ""); err != nil || !reflect.DeepEqual(got, want) {
+		t.Errorf("subfolders: %+v %v", got, err)
+	}
+	if got, err := a.Subfolders(root, "assets"); err != nil || len(got) != 1 || got[0].Path != "assets/raw" {
+		t.Errorf("one level down: %+v %v", got, err)
+	}
+	if _, err := a.Subfolders(root, "../.."); err == nil {
+		t.Error("listed a folder outside the project")
+	}
+	for _, test := range []struct{ folder, dest, want string }{
+		{"assets", "cloud:personal", "Goes to Google Drive (personal). Choose Sync now to upload it."},
+		{"cache", "nowhere", "Stays on this PC only."},
+		{"cache", "git", "Goes to git again, with the rest of the project."},
+	} {
+		if got, err := a.sendTo(root, filepath.Join(root, test.folder), test.dest); err != nil || got != test.want {
+			t.Errorf("%s to %s: %q %v", test.folder, test.dest, got, err)
+		}
+	}
+	if _, err := a.sendTo(root, filepath.Join(root, "assets", "raw"), "nowhere"); err == nil {
+		t.Error("a folder inside a routed one was given its own destination")
+	}
+	if _, err := a.sendTo(root, root, "nowhere"); err == nil {
+		t.Error("the project itself was given a destination")
 	}
 	if _, err := a.AddProject(filepath.VolumeName(root) + `\`); err == nil {
 		t.Error("a whole drive was accepted")

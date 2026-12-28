@@ -31,6 +31,9 @@ type Syncer struct {
 	changed func()
 	waits   []time.Duration // before each repeat of an upload that failed
 
+	// Finished, if set before Run, hears of every sync that got to its end.
+	Finished func(Project)
+
 	wake chan struct{}
 
 	// files is held to change a project file, .gitignore or git's index, so
@@ -78,8 +81,12 @@ func (s *Syncer) Run(ctx context.Context) {
 		}
 		s.changed()
 		s.sync(jobCtx, root)
+		finished := jobCtx.Err() == nil
 		s.finish(jobCtx, root)
 		s.changed()
+		if finished && s.Finished != nil {
+			s.Finished(s.project(root))
+		}
 	}
 }
 
@@ -226,6 +233,19 @@ func (s *Syncer) Projects() []Project {
 		out = append(out, state)
 	}
 	return out
+}
+
+// project is the last result for the project at root, even if it is queued
+// again.
+func (s *Syncer) project(root string) Project {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	state := s.states[root]
+	state.Root = root
+	if i := indexOf(s.known, root); i >= 0 {
+		state.Name, state.LastSync = s.known[i].Name, s.known[i].LastSync
+	}
+	return state
 }
 
 // update changes a project's state and tells the UI.

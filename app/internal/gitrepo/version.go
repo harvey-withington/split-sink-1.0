@@ -121,6 +121,27 @@ func (r *Repo) Save(ctx context.Context, note string) error {
 	return err
 }
 
+// Identity is the name and email address git puts on versions; "" if unset.
+func Identity(ctx context.Context) (name, email string, err error) {
+	exe, err := findGit()
+	if err != nil {
+		return "", "", err
+	}
+	r := &Repo{exe: exe, root: os.TempDir()}
+	for key, value := range map[string]*string{"user.name": &name, "user.email": &email} {
+		out, err := r.git(ctx, "config", "--global", "--get", key)
+		var failed *Error
+		if errors.As(err, &failed) && failed.Code == 1 {
+			continue // not set
+		}
+		if err != nil {
+			return "", "", err
+		}
+		*value = strings.TrimSpace(out)
+	}
+	return name, email, nil
+}
+
 // SetIdentity tells git whose name to put on versions, in every repository of
 // this Windows user.
 func SetIdentity(ctx context.Context, name, email string) error {

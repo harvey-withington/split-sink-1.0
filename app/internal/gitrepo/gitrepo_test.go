@@ -325,11 +325,17 @@ func TestSetIdentity(t *testing.T) {
 	if err := r.Save(t.Context(), "note"); !errors.Is(err, ErrNoIdentity) {
 		t.Fatalf("without a name: %v", err)
 	}
+	if name, email, err := Identity(t.Context()); err != nil || name+email != "" {
+		t.Errorf("before it is set: %q %q %v", name, email, err)
+	}
 	if err := SetIdentity(t.Context(), "Ann", " "); err == nil {
 		t.Error("accepted no address")
 	}
 	if err := SetIdentity(t.Context(), "Ann O'Test", "ann@example.com"); err != nil {
 		t.Fatal(err)
+	}
+	if name, email, err := Identity(t.Context()); err != nil || name != "Ann O'Test" || email != "ann@example.com" {
+		t.Errorf("identity: %q %q %v", name, email, err)
 	}
 	r.save(t)
 	if got := r.must(t, "log", "-1", "--format=%an <%ae>"); got != "Ann O'Test <ann@example.com>" {

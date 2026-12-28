@@ -17,38 +17,53 @@ const (
 	ActionTray Action = "tray"
 	// ActionSyncTo asks where Path should be synced.
 	ActionSyncTo Action = "sync-to"
+	// ActionSendTo sends Path to Dest without asking.
+	ActionSendTo Action = "send-to"
 	// ActionSyncNow syncs the project Path belongs to.
 	ActionSyncNow Action = "sync-now"
+	// ActionAddProject makes Path a project.
+	ActionAddProject Action = "add-project"
+	// ActionOpenProject shows the project Path belongs to.
+	ActionOpenProject Action = "open-project"
+	// ActionSaveVersion asks for a note for a version of Path's project.
+	ActionSaveVersion Action = "save-version"
 )
 
 // Intent is a parsed command line.
 type Intent struct {
 	Action Action `json:"action"`
 	Path   string `json:"path"`
-}
-
-// ShowsWindow reports whether the window should come forward.
-func (in Intent) ShowsWindow() bool {
-	return in.Action == ActionOpen || in.Action == ActionSyncTo
+	// Dest is where ActionSendTo sends Path: "git", "nowhere" or
+	// "cloud:<account>".
+	Dest string `json:"dest"`
 }
 
 // Parse reads args (without the program name). Relative paths are resolved
 // against dir, the folder the launch came from: a second launch's is not the
 // running app's. Anything not understood just opens the window.
 func Parse(args []string, dir string) Intent {
+	open := Intent{Action: ActionOpen}
 	if len(args) == 0 {
-		return Intent{Action: ActionOpen}
+		return open
 	}
-	switch args[0] {
-	case "--tray":
-		return Intent{Action: ActionTray}
-	case "--sync-to", "--sync-now":
-		if len(args) < 2 || args[1] == "" {
-			return Intent{Action: ActionOpen}
+	in, args := Intent{Action: Action(strings.TrimPrefix(args[0], "--"))}, args[1:]
+	switch in.Action {
+	case ActionTray:
+		return in
+	case ActionSendTo:
+		if len(args) == 0 {
+			return open
 		}
-		return Intent{Action: Action(strings.TrimPrefix(args[0], "--")), Path: folder(args[1], dir)}
+		in.Dest, args = args[0], args[1:]
+	case ActionSyncTo, ActionSyncNow, ActionAddProject, ActionOpenProject, ActionSaveVersion:
+	default:
+		return open
 	}
-	return Intent{Action: ActionOpen}
+	if len(args) == 0 || args[0] == "" {
+		return open
+	}
+	in.Path = folder(args[0], dir)
+	return in
 }
 
 // folder cleans a path as Explorer passes it. For a drive root, "%1" becomes

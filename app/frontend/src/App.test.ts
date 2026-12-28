@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import App from './App.svelte'
-import type { AppBindings, AppState, Folder, FolderInfo, Project, Request } from './lib/bridge'
+import type { AppBindings, AppState, Folder, FolderInfo, Project, Request, Subfolder } from './lib/bridge'
 import { formatBytes, formatTime } from './lib/format'
 import { toasts } from './lib/ui.svelte'
 
@@ -58,6 +58,16 @@ const plain: FolderInfo = {
 
 const request = (kind: Request['kind'], path: string, detail = ''): Request => ({ id: 1, kind, path, detail })
 
+const folders: Record<string, Subfolder[]> = {
+  '': [
+    { path: 'assets', name: 'assets', hasFolders: true },
+    { path: 'cache', name: 'cache', hasFolders: false },
+    { path: 'docs', name: 'docs', hasFolders: true },
+  ],
+  assets: [{ path: 'assets/raw', name: 'raw', hasFolders: false }],
+  docs: [{ path: 'docs/drafts', name: 'drafts', hasFolders: false }],
+}
+
 let emit: (state: AppState) => void
 
 function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindings {
@@ -68,12 +78,13 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     CancelConnect: done(),
     Disconnect: done(),
     SetFeature: done(),
+    GetGitIdentity: vi.fn(async () => ({ gitMissing: false, name: 'Ann', email: 'ann@example.com' })),
     SetGitIdentity: done(),
     DownloadGit: done(),
     PickFolder: vi.fn(async () => ''),
     OpenDataFolder: done(),
     AddProject: vi.fn(async (folder: string) => folder),
-    Subfolders: vi.fn(async () => ['assets', 'cache']),
+    Subfolders: vi.fn(async (_root: string, path: string) => folders[path] ?? []),
     Inspect: vi.fn(async () => plain),
     Route: done(),
     MakeRepo: done(),
@@ -109,6 +120,7 @@ beforeAll(() => {
 })
 
 beforeEach(() => {
+  localStorage.clear()
   toasts.items = []
 })
 
@@ -121,6 +133,57 @@ test('adding a project shows its folders, each with a destination', async () => 
   expect(cache).toHaveValue('git')
   await userEvent.selectOptions(cache, 'nowhere')
   expect(bindings.Route).toHaveBeenCalledWith(expect.objectContaining({ root, path: 'cache', to: 'nowhere', sync: false }))
+})
+
+test('folders are loaded when opened, and those in a routed folder go with it', async () => {
+  const bindings = start({ ...base, request: request('project', root) })
+  const assetsRow = await screen.findByRole('treeitem', { name: 'assets' })
+  expect(bindings.Subfolders).not.toHaveBeenCalledWith(root, 'assets')
+  assetsRow.focus()
+  await userEvent.keyboard('{ArrowRight}')
+  const raw = await screen.findByRole('treeitem', { name: 'raw' })
+  expect(raw).toHaveTextContent('Google Drive (personal)')
+  expect(within(raw).queryByRole('combobox')).toBeNull()
+  await userEvent.keyboard('{ArrowRight}')
+  expect(raw).toHaveFocus()
+  await userEvent.keyboard('{ArrowLeft}{ArrowLeft}')
+  expect(screen.queryByRole('treeitem', { name: 'raw' })).toBeNull()
+})
+
+test('a destination further down is shown from the start', async () => {
+  const drafts: Folder = { ...assets, path: 'docs/drafts', to: 'nowhere', account: '' }
+  start({ ...base, projects: [{ ...video, folders: [drafts] }], request: request('project', root) })
+  expect(await screen.findByLabelText('Where docs/drafts goes')).toHaveValue('nowhere')
+  expect(screen.getByRole('treeitem', { name: 'docs' })).toHaveTextContent('1 folder inside is set')
+})
+
+test('projects fold to a summary, open one at a time, and can be searched', async () => {
+  const other: Project = { ...video, root: 'D:\\album', name: 'album', status: 'failed', folders: [] }
+  const bindings = start({ ...base, projects: [video, other] })
+  const first = await button('video')
+  expect(first).toHaveAccessibleDescription('1 folder to Drive')
+  expect(bindings.Subfolders).not.toHaveBeenCalled()
+  await userEvent.click(first)
+  await userEvent.click(await button('album'))
+  expect(first).toHaveAttribute('aria-expanded', 'false')
+  await userEvent.click(await button('Expand all'))
+  expect(first).toHaveAttribute('aria-expanded', 'true')
+  await userEvent.click(await button('Needs attention (1)'))
+  expect(screen.queryByRole('heading', { name: 'video' })).toBeNull()
+  await userEvent.click(await button('Needs attention (1)'))
+  await userEvent.type(screen.getByLabelText('Search projects'), 'VID')
+  expect(screen.queryByRole('heading', { name: 'album' })).toBeNull()
+  expect(screen.getByRole('heading', { name: 'video' })).toBeVisible()
+})
+
+test('settings fold to how they are set', async () => {
+  start(base)
+  await userEvent.click(await button('Settings'))
+  expect(await button('Appearance')).toHaveAttribute('aria-expanded', 'true')
+  expect(await button('Explorer menu')).toHaveAccessibleDescription('Off')
+  await userEvent.click(await button('Explorer menu'))
+  expect(await button('Appearance')).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.getByRole('checkbox', { name: /Show Split Sink/ })).toBeVisible()
 })
 
 test('large files are only put in git after asking', async () => {
@@ -179,6 +242,7 @@ test('an account this PC has no login for must be connected first', async () => 
 test('without a Google client, connecting is disabled and says why', async () => {
   start({ ...base, googleReady: false, accounts: [], projects: [] })
   await userEvent.click(await button('Settings'))
+  await userEvent.click(await screen.findByRole('tab', { name: 'Accounts' }))
   expect(await button('Connect an account…')).toBeDisabled()
   expect(screen.getByText(/save it as C:\\data\\google-client\.json/)).toBeVisible()
 })
@@ -186,11 +250,12 @@ test('without a Google client, connecting is disabled and says why', async () =>
 test('disconnecting asks first', async () => {
   const bindings = start(base)
   await userEvent.click(await button('Settings'))
+  await userEvent.click(await screen.findByRole('tab', { name: 'Accounts' }))
   await userEvent.click(await button('Disconnect personal'))
-  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Disconnect personal?' })).getByRole('button', { name: 'Cancel' }))
   expect(bindings.Disconnect).not.toHaveBeenCalled()
   await userEvent.click(await button('Disconnect personal'))
-  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Disconnect' }))
+  await userEvent.click(within(await screen.findByRole('dialog', { name: 'Disconnect personal?' })).getByRole('button', { name: 'Disconnect' }))
   expect(bindings.Disconnect).toHaveBeenCalledWith('personal')
 })
 
@@ -223,7 +288,7 @@ test('saving a version asks for a name once, and says when only the push failed'
     { needsIdentity: false, pushProblem: 'no network' },
   ]
   const bindings = start(
-    { ...base, request: request('project', root) },
+    { ...base, request: request('saveVersion', root) },
     {
       Version: vi.fn(async () => ({
         gitMissing: false,
@@ -235,6 +300,7 @@ test('saving a version asks for a name once, and says when only the push failed'
     },
   )
   expect(await screen.findByText('1 changed file')).toBeVisible()
+  await waitFor(() => expect(screen.getByLabelText('What changed?')).toHaveFocus())
   await userEvent.type(screen.getByLabelText('What changed?'), 'First cut')
   await userEvent.click(await button('Save version'))
   await userEvent.type(await screen.findByLabelText('Name'), 'Ann')

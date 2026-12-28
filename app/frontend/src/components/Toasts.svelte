@@ -30,12 +30,13 @@
     padding: 10px 12px;
     border: 1px solid var(--border);
     border-radius: var(--radius);
-    background: var(--surface);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow);
   }
 
   .error {
     border-color: var(--danger);
-    color: var(--danger);
+    color: var(--danger-text);
   }
 
   span {

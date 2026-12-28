@@ -52,7 +52,7 @@ export type Feature = 'explorerMenu' | 'startWithWindows'
 
 export interface Request {
   id: number
-  kind: 'syncTo' | 'project' | 'notProject' | 'copied' | 'problem'
+  kind: 'syncTo' | 'project' | 'saveVersion' | 'notProject' | 'copied' | 'problem'
   path: string
   detail: string
 }
@@ -66,6 +66,18 @@ export interface AppState {
   paused: boolean
   features: Record<Feature, boolean>
   request: Request | null
+}
+
+export interface Subfolder {
+  path: string
+  name: string
+  hasFolders: boolean
+}
+
+export interface GitIdentity {
+  gitMissing: boolean
+  name: string
+  email: string
 }
 
 export interface FileSize {
@@ -123,12 +135,13 @@ export interface AppBindings {
   CancelConnect(): Promise<void>
   Disconnect(nickname: string): Promise<void>
   SetFeature(feature: Feature, on: boolean): Promise<void>
+  GetGitIdentity(): Promise<GitIdentity>
   SetGitIdentity(name: string, email: string): Promise<void>
   DownloadGit(): Promise<void>
   PickFolder(title: string, dir: string): Promise<string>
   OpenDataFolder(): Promise<void>
   AddProject(folder: string): Promise<string>
-  Subfolders(root: string): Promise<string[]>
+  Subfolders(root: string, path: string): Promise<Subfolder[]>
   Inspect(folder: string, root: string): Promise<FolderInfo>
   Route(choice: Choice): Promise<void>
   MakeRepo(root: string): Promise<void>
@@ -145,6 +158,11 @@ export interface AppBindings {
 
 export interface WailsRuntime {
   EventsOn(event: string, callback: (state: AppState) => void): () => void
+  OnFileDrop?(callback: (x: number, y: number, paths: string[]) => void, useDropTarget: boolean): void
+  OnFileDropOff?(): void
+  WindowSetSystemDefaultTheme?(): void
+  WindowSetDarkTheme?(): void
+  WindowSetLightTheme?(): void
 }
 
 declare global {
@@ -164,6 +182,12 @@ export function app(): AppBindings {
 /** Calls back on every state change until the returned function is called. */
 export function onState(callback: (state: AppState) => void): () => void {
   return window.runtime?.EventsOn('state', callback) ?? (() => {})
+}
+
+/** Calls back with what is dropped on the window until the returned function is called. */
+export function onFolderDrop(callback: (paths: string[]) => void): () => void {
+  window.runtime?.OnFileDrop?.((_x, _y, paths) => callback(paths), false)
+  return () => window.runtime?.OnFileDropOff?.()
 }
 
 /** Go errors arrive as plain strings. */

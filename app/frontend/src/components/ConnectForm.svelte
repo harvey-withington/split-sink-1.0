@@ -2,6 +2,7 @@
   import { app, type AppState } from '../lib/bridge'
   import { t } from '../lib/i18n'
   import { attempt } from '../lib/ui.svelte'
+  import GoogleClient from './GoogleClient.svelte'
 
   interface Props {
     state: AppState
@@ -41,9 +42,4 @@
 </form>
 <p class="muted">{t('account.nicknameHint')}</p>
 
-{#if !current.googleReady}
-  <p class={current.googleProblem ? 'error' : 'muted'}>
-    {current.googleProblem || t('account.noClient', { path: current.googleClientPath })}
-  </p>
-  <button onclick={() => attempt(() => app().OpenDataFolder())}>{t('account.openFolder')}</button>
-{/if}
+{#if !current.googleReady}<GoogleClient state={current} />{/if}

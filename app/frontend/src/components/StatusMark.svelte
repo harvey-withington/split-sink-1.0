@@ -22,7 +22,7 @@
 
 <style>
   span {
-    color: var(--text-muted);
+    color: var(--text-secondary);
     white-space: nowrap;
   }
 
@@ -35,10 +35,10 @@
   }
 
   .syncing {
-    color: var(--accent);
+    color: var(--accent-light);
   }
 
   .failed {
-    color: var(--danger);
+    color: var(--danger-text);
   }
 </style>

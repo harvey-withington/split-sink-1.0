@@ -8,9 +8,13 @@
     root: string
     /** The project's folders: where they go decides what a version holds. */
     folders: Folder[]
+    /** On screen, so worth keeping up to date. */
+    active: boolean
+    /** The user asked to save a version, so go to the note. */
+    asked?: boolean
   }
 
-  let { root, folders }: Props = $props()
+  let { root, folders, active, asked = false }: Props = $props()
 
   /** More would slow the window down, and nobody reads that far. */
   const listed = 200
@@ -21,6 +25,7 @@
   let needsIdentity = $state(false)
   let name = $state('')
   let email = $state('')
+  let noteInput = $state<HTMLInputElement | null>(null)
 
   const routes = $derived(folders.map((f) => `${f.path} ${f.to} ${f.tracked}`).join('\n'))
   const count = $derived(version?.changes.length ?? 0)
@@ -32,7 +37,11 @@
 
   $effect(() => {
     void routes // again whenever this changes
-    void load()
+    if (active) void load()
+  })
+
+  $effect(() => {
+    if (asked && count > 0) noteInput?.focus()
   })
 
   async function save(event: SubmitEvent): Promise<void> {
@@ -59,10 +68,10 @@
 </script>
 
 <!-- Files change while the window is in the background. -->
-<svelte:window onfocus={load} />
+<svelte:window onfocus={() => active && load()} />
 
-<section>
-  <h2>{t('version.title')}</h2>
+<div>
+  <h3>{t('version.title')}</h3>
   {#if version}
     {#if version.gitMissing}
       <p class="muted">{t('version.gitMissing')}</p>
@@ -99,6 +108,7 @@
       <div class="row">
         <input
           class="note"
+          bind:this={noteInput}
           aria-label={t('version.note')}
           placeholder={t('version.note')}
           bind:value={note}
@@ -114,7 +124,7 @@
       {/if}
     </form>
   {/if}
-</section>
+</div>
 
 <style>
   form {

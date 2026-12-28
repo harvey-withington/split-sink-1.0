@@ -6,42 +6,96 @@ import (
 	"golang.org/x/sys/windows/registry"
 )
 
+func read(t *testing.T, path, name string) string {
+	t.Helper()
+	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+	if err != nil {
+		t.Errorf("%s: %v", path, err)
+		return ""
+	}
+	defer k.Close()
+	value, _, err := k.GetStringValue(name)
+	if err != nil {
+		t.Errorf("%s: %v", path, err)
+	}
+	return value
+}
+
+func exists(path string) bool {
+	k, err := registry.OpenKey(registry.CURRENT_USER, path, registry.QUERY_VALUE)
+	if err == nil {
+		k.Close()
+	}
+	return err == nil
+}
+
 // Uses a key of its own in the real registry, never Explorer's.
-func TestFeatures(t *testing.T) {
-	const base = `Software\SplitSink-test`
-	s := &Shell{exe: `C:\Program Files\Split Sink\SplitSink.exe`, classes: base + `\Classes`, run: base + `\Run`}
+func testShell(t *testing.T) *Shell {
+	t.Helper()
+	base := `Software\SplitSink-` + t.Name()
 	t.Cleanup(func() {
-		for _, path := range []string{`\Classes\Directory\shell`, `\Classes\Directory`, `\Classes`, `\Run`, ``} {
-			if err := deleteKey(base + path); err != nil {
-				t.Errorf("left behind %s: %v", path, err)
-			}
+		if err := deleteTree(base); err != nil {
+			t.Error(err)
 		}
 	})
-	for _, f := range []Feature{ExplorerMenu, StartWithWindows} {
-		if err := s.Set(f, false); err != nil || s.On(f) {
-			t.Errorf("%s: off when already off: %v", f, err)
-		}
-		if err := s.Set(f, true); err != nil || !s.On(f) {
-			t.Errorf("%s: on: %v", f, err)
-		}
-		elsewhere := *s
-		elsewhere.exe = `D:\SplitSink.exe`
-		if elsewhere.On(f) {
-			t.Errorf("%s: on for another copy of the app", f)
-		}
-	}
-	k, err := registry.OpenKey(registry.CURRENT_USER, s.verbPath("SplitSink.SyncTo")+`\command`, registry.QUERY_VALUE)
-	if err != nil {
+	return &Shell{exe: `C:\Program Files\Split Sink\SplitSink.exe`, classes: base + `\Classes`, run: base + `\Run`}
+}
+
+func TestExplorerMenu(t *testing.T) {
+	s := testShell(t)
+	const theirs = `Directory\shell\Other`
+	if err := setValue(s.key(theirs), "", "another app's"); err != nil {
 		t.Fatal(err)
 	}
-	got, _, _ := k.GetStringValue("")
-	k.Close()
-	if want := `"C:\Program Files\Split Sink\SplitSink.exe" --sync-to "%1"`; got != want {
-		t.Errorf("command: %s", got)
+	if err := setValue(s.key(`Directory\shell\SplitSink.SyncNow\command`), "", s.command(`--sync-now "%1"`)); err != nil {
+		t.Fatal(err)
 	}
-	for _, f := range []Feature{ExplorerMenu, StartWithWindows} {
-		if err := s.Set(f, false); err != nil || s.On(f) {
-			t.Errorf("%s: off again: %v", f, err)
+	if !s.On(ExplorerMenu) {
+		t.Error("the first builds' menu isn't recognised")
+	}
+	if err := s.SetExplorerMenu(true, []string{"personal", "work"}); err != nil {
+		t.Fatal(err)
+	}
+	if !s.On(ExplorerMenu) || exists(s.key(`Directory\shell\SplitSink.SyncNow`)) {
+		t.Error("the old menu wasn't replaced")
+	}
+	const exe = `"C:\Program Files\Split Sink\SplitSink.exe" `
+	for path, want := range map[string]string{
+		`Directory\shell\SplitSink\shell\11\command`:            exe + `--send-to cloud:work "%1"`,
+		`Directory\Background\shell\SplitSink\shell\30\command`: exe + `--sync-now "%V"`,
+	} {
+		if got := read(t, s.key(path), ""); got != want {
+			t.Errorf("%s: %s", path, got)
+		}
+	}
+	elsewhere := *s
+	elsewhere.exe = `D:\SplitSink.exe`
+	if elsewhere.On(ExplorerMenu) {
+		t.Error("on for another copy of the app")
+	}
+
+	// An account that has gone leaves the menu.
+	if err := s.SetExplorerMenu(true, nil); err != nil {
+		t.Fatal(err)
+	}
+	if exists(s.key(`Directory\shell\SplitSink\shell\11`)) || read(t, s.key(`Directory\shell\SplitSink\shell\10`), "MUIVerb") != "Google Drive…" {
+		t.Error("the accounts weren't brought up to date")
+	}
+	for range 2 { // also when it is off already
+		if err := s.SetExplorerMenu(false, nil); err != nil || s.On(ExplorerMenu) || exists(s.key(`Directory\shell\SplitSink`)) {
+			t.Errorf("off: %v", err)
+		}
+	}
+	if !exists(s.key(theirs)) {
+		t.Error("another app's entry was removed")
+	}
+}
+
+func TestStartWithWindows(t *testing.T) {
+	s := testShell(t)
+	for _, on := range []bool{false, true, false} {
+		if err := s.SetStartWithWindows(on); err != nil || s.On(StartWithWindows) != on {
+			t.Errorf("%v: %v", on, err)
 		}
 	}
 }

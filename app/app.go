@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"errors"
-	"log/slog"
 	"slices"
 	"sync"
 
@@ -11,7 +10,6 @@ import (
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/launch"
-	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/syncer"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/tray"
@@ -24,11 +22,12 @@ const stateEvent = "state"
 type RequestKind string
 
 const (
-	RequestSyncTo     RequestKind = "syncTo"     // ask where the folder Path goes
-	RequestProject    RequestKind = "project"    // the project at Path
-	RequestNotProject RequestKind = "notProject" // Sync now on a folder of no project
-	RequestCopied     RequestKind = "copied"     // the project at Path is a copy
-	RequestProblem    RequestKind = "problem"    // Detail says what went wrong
+	RequestSyncTo      RequestKind = "syncTo"      // ask where the folder Path goes
+	RequestProject     RequestKind = "project"     // the project at Path
+	RequestSaveVersion RequestKind = "saveVersion" // a note for a version of the project at Path
+	RequestNotProject  RequestKind = "notProject"  // Path is in no project
+	RequestCopied      RequestKind = "copied"      // the project at Path is a copy
+	RequestProblem     RequestKind = "problem"     // Detail says what went wrong
 )
 
 // Request comes from Explorer or the tray. Each has a new ID.
@@ -70,20 +69,24 @@ type App struct {
 
 	mu           sync.Mutex
 	request      *Request
+	announce     map[string]bool // projects whose next result is a notification
 	cancelSignIn context.CancelFunc
 }
 
 // NewApp makes the app for a first launch. It must have no effects: a second
 // launch gets this far too, before Wails hands it to the running app.
 func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) (*App, error) {
-	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{})}
+	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{}), announce: map[string]bool{}}
 	a.work, a.stop = context.WithCancel(context.Background())
 	var err error
 	if a.shell, err = shell.Open(); err != nil {
 		return nil, err
 	}
-	a.syncer, err = syncer.Open(dir, accounts, a.changed)
-	return a, err
+	if a.syncer, err = syncer.Open(dir, accounts, a.changed); err != nil {
+		return nil, err
+	}
+	a.syncer.Finished = a.finished
+	return a, nil
 }
 
 func (a *App) startup(ctx context.Context) {
@@ -96,6 +99,7 @@ func (a *App) startup(ctx context.Context) {
 		Quit:        func() { runtime.Quit(ctx) },
 	})
 	close(a.started)
+	a.refreshMenu()
 	go func() {
 		a.syncer.Run(a.work)
 		close(a.synced)
@@ -115,40 +119,6 @@ func (a *App) launched(in launch.Intent) {
 		<-a.started
 		a.handle(in)
 	}()
-}
-
-func (a *App) handle(in launch.Intent) {
-	slog.Info("launch", "action", in.Action, "path", in.Path)
-	switch in.Action {
-	case launch.ActionOpen:
-		a.show()
-	case launch.ActionSyncTo:
-		a.ask(RequestSyncTo, in.Path, "")
-	case launch.ActionSyncNow:
-		a.syncFolder(in.Path)
-	}
-}
-
-// syncFolder syncs the project that path is in. The window stays as it is,
-// unless there is something to ask.
-func (a *App) syncFolder(path string) {
-	root, err := project.FindRoot(path)
-	if errors.Is(err, project.ErrNotProject) {
-		a.ask(RequestNotProject, path, "")
-		return
-	}
-	if err == nil {
-		err = a.syncer.Add(root)
-	}
-	switch {
-	case err == nil:
-		a.syncer.Sync(root)
-	case a.syncer.CopyOf(root) != "":
-		a.ask(RequestCopied, root, a.syncer.CopyOf(root))
-	default:
-		slog.Error("sync now", "path", path, "error", err)
-		a.ask(RequestProblem, path, err.Error())
-	}
 }
 
 // ask brings up the window to show something.

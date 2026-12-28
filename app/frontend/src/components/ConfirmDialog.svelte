@@ -38,12 +38,13 @@
     width: min(420px, calc(100vw - 32px));
     padding: 20px;
     border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-    color: var(--text);
+    border-radius: var(--radius-card);
+    background: var(--bg-elevated);
+    box-shadow: var(--shadow);
+    color: var(--text-body);
   }
 
   dialog::backdrop {
-    background: var(--overlay);
+    background: var(--bg-overlay);
   }
 </style>

@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
@@ -149,6 +150,11 @@ func parents(folder string) []string {
 // AddProject makes folder a project, or finds the one it is already in, and
 // returns the project's folder.
 func (a *App) AddProject(folder string) (string, error) {
+	if info, err := os.Stat(folder); err != nil {
+		return "", err
+	} else if !info.IsDir() {
+		return "", errors.New("a project is a folder, not a file")
+	}
 	if len(parents(folder)) == 0 {
 		return "", errors.New("a whole drive can't be a project; choose a folder on it")
 	}
@@ -162,23 +168,62 @@ func (a *App) AddProject(folder string) (string, error) {
 	return folder, a.syncer.Edit(a.work, folder, func(*project.Project) error { return nil })
 }
 
-// Subfolders lists the folders directly in root that can have a destination.
-func (a *App) Subfolders(root string) ([]string, error) {
-	entries, err := os.ReadDir(root)
+// Subfolder is a folder in a project's tree.
+type Subfolder struct {
+	Path string `json:"path"` // from the project root, with forward slashes
+	Name string `json:"name"`
+	// HasFolders is whether there are folders in it to show.
+	HasFolders bool `json:"hasFolders"`
+}
+
+// Subfolders lists the folders directly in path, "" for the project itself,
+// that can have a destination.
+func (a *App) Subfolders(root, path string) ([]Subfolder, error) {
+	p := project.New(root)
+	dir := root
+	if path != "" {
+		dir = filepath.Join(root, filepath.FromSlash(path))
+		if _, err := p.Rel(dir); err != nil {
+			return nil, err
+		}
+	}
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err
 	}
-	p, names := project.New(root), []string{}
+	found := []Subfolder{}
 	for _, entry := range entries {
 		if !entry.IsDir() {
 			continue
 		}
+		full := filepath.Join(dir, entry.Name())
 		// Refuses the folders of git and of the app itself.
-		if name, err := p.Rel(filepath.Join(root, entry.Name())); err == nil {
-			names = append(names, name)
+		if rel, err := p.Rel(full); err == nil {
+			found = append(found, Subfolder{Path: rel, Name: entry.Name(), HasFolders: hasFolders(full)})
 		}
 	}
-	return names, nil
+	return found, nil
+}
+
+// hasFolders looks for a folder in dir. In a folder with very many files it
+// stops looking and says yes.
+func hasFolders(dir string) bool {
+	const batch, batches = 256, 8
+	f, err := os.Open(dir)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	for range batches {
+		entries, err := f.ReadDir(batch)
+		if slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.IsDir() }) {
+			return true
+		}
+		if err != nil {
+			return false // the end, or it can't be read
+		}
+	}
+	return true
 }
 
 // Choice is where the user wants a folder to go.

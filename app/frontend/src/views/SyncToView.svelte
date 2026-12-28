@@ -69,6 +69,7 @@
     })
 </script>
 
+<div class="page">
 <h1>{t('syncTo.title')}</h1>
 <p class="path">{folder}</p>
 
@@ -82,7 +83,7 @@
 {:else}
   <p class="muted">{size}</p>
 
-  <section>
+  <section class="card">
     {#if info.isProject}
       <p>{t('syncTo.project')} <strong class="path">{info.root}</strong></p>
     {:else}
@@ -102,7 +103,7 @@
     {/if}
   </section>
 
-  <section>
+  <section class="card">
     <fieldset>
       <legend>{t('syncTo.where')}</legend>
       {#each current.accounts as name (name)}
@@ -130,7 +131,7 @@
   </section>
 
   {#if to !== 'git' && info.tracked > 0}
-    <section>
+    <section class="card">
       <p>{tn('syncTo.tracked', info.tracked)}</p>
       <label class="check"><input type="checkbox" bind:checked={stopTracking} /> {t('syncTo.stopTracking')}</label>
       <p class="muted">{t(to === 'cloud' ? 'folder.stopTrackingCloud' : 'folder.stopTrackingNowhere')}</p>
@@ -138,7 +139,7 @@
   {/if}
 
   {#if to === 'git' && info.large.length > 0}
-    <section>
+    <section class="card">
       <p class="error">{tn('syncTo.large', info.large.length)}</p>
       <ul>
         {#each info.large.slice(0, 20) as file (file.path)}
@@ -167,6 +168,7 @@
     {/if}
   {/if}
   <button onclick={oncancel}>{t('cancel')}</button>
+</div>
 </div>
 
 <style>
