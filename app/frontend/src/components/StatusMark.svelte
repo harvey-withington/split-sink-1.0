@@ -1,0 +1,44 @@
+<script lang="ts">
+  import type { Status } from '../lib/bridge'
+  import { t } from '../lib/i18n'
+
+  interface Props {
+    status: Status
+  }
+
+  let { status }: Props = $props()
+
+  const symbols: Record<Status, string> = {
+    idle: '○',
+    queued: '…',
+    syncing: '↑',
+    synced: '✓',
+    willRetry: '↻',
+    failed: '!',
+  }
+</script>
+
+<span class={status}><span class="symbol" aria-hidden="true">{symbols[status]}</span> {t(`status.${status}`)}</span>
+
+<style>
+  span {
+    color: var(--text-muted);
+    white-space: nowrap;
+  }
+
+  .symbol {
+    display: inline-block;
+    width: 1em;
+    color: inherit;
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .syncing {
+    color: var(--accent);
+  }
+
+  .failed {
+    color: var(--danger);
+  }
+</style>

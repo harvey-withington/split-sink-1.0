@@ -11,6 +11,12 @@ $exe = Join-Path $PSScriptRoot '..\app\build\bin\SplitSink.exe' | Resolve-Path |
 $data = Join-Path ([IO.Path]::GetTempPath()) "split-sink-smoke-$PID"
 $env:SPLITSINK_DATA_DIR = $data
 $log = Join-Path $data 'split-sink.log'
+$plain = Join-Path $data 'plain\assets'
+$project = Join-Path $data 'Présentation été'
+$inProject = Join-Path $project '日本'
+[void](New-Item -ItemType Directory -Force $plain, $inProject, "$project\.split-sink")
+Set-Content "$plain\clip.txt" 'a clip'
+Set-Content "$project\.split-sink\project.json" '{"version":1,"name":"Smoke test","routes":[{"path":"日本","to":"nowhere"}]}'
 $ours = [Collections.Generic.List[Diagnostics.Process]]::new()
 $failed = 0
 
@@ -72,10 +78,10 @@ function Assert-That([string]$What, [scriptblock]$Condition, [int]$Seconds = 15)
 function Get-Launches { @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'msg=launch' }) }
 function Get-Running { @($ours | Where-Object { -not $_.HasExited }) }
 
-$WM_CLOSE = 0x10; $WM_COMMAND = 0x111; $trayIconId = 100; $menuOpen = 1; $menuQuit = 3
+$WM_CLOSE = 0x10; $WM_COMMAND = 0x111; $trayIconId = 100; $menuOpen = 9; $menuQuit = 10
 try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
-    $main = Start-App '--sync-to', 'C:\Windows'
+    $main = Start-App '--sync-to', $plain
     Assert-That 'first launch shows the window' { $script:window = [Win]::Find($main.Id, $null, 'Split Sink'); $window -ne 0 -and [Win]::IsWindowVisible($window) }
     "      after $($timer.ElapsedMilliseconds) ms"
     Assert-That 'the tray icon is there' { $script:tray = [Win]::Find($main.Id, 'SystrayClass', $null); $tray -ne 0 -and [Win]::HasIcon($tray, $trayIconId) }
@@ -94,14 +100,15 @@ try {
     Assert-That 'and the app keeps running' { -not $main.HasExited }
 
     $timer.Restart()
-    $second = Start-App '--sync-now', 'C:\Présentation été\日本'
+    $second = Start-App '--sync-now', $inProject
     Assert-That 'a second launch exits' { $second.HasExited }
     "      after $($timer.ElapsedMilliseconds) ms"
     Assert-That 'its folder reaches the running app intact' { (Get-Launches)[-1] -match 'sync-now' -and (Get-Launches)[-1] -match 'Présentation été\\\\日本|Présentation été\\日本' }
+    Assert-That 'and its project is synced' { $list = Get-Content "$data\projects.json" -Raw -ErrorAction SilentlyContinue; $list -match '"Smoke test"' -and $list -notmatch '"0001-' }
     Start-Sleep -Milliseconds 500
     Assert-That 'Sync now leaves the window hidden' { -not [Win]::IsWindowVisible($window) } 1
 
-    [void](Start-App '--sync-to', 'C:\Windows')
+    [void](Start-App '--sync-to', $plain)
     Assert-That 'Sync to… shows the window again' { [Win]::IsWindowVisible($window) }
     # Windows only gives focus to launches from the app in front, which this script
     # rarely is and Explorer always is, so this can't fail the test.

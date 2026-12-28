@@ -1,112 +1,127 @@
 <script lang="ts">
   import { onMount } from 'svelte'
-  import AccountsPanel from './AccountsPanel.svelte'
-  import UploadPanel from './UploadPanel.svelte'
-  import { app, errorText, onState, type AppState } from './lib/bridge'
+  import ConfirmDialog from './components/ConfirmDialog.svelte'
+  import Toasts from './components/Toasts.svelte'
+  import { app, onState, type AppState, type Request } from './lib/bridge'
   import { t } from './lib/i18n'
+  import { attempt, showToast } from './lib/ui.svelte'
+  import NoticeView from './views/NoticeView.svelte'
+  import ProjectsView from './views/ProjectsView.svelte'
+  import ProjectView from './views/ProjectView.svelte'
+  import SettingsView from './views/SettingsView.svelte'
+  import SyncToView from './views/SyncToView.svelte'
+
+  type View =
+    | { name: 'projects' }
+    | { name: 'settings' }
+    | { name: 'project'; root: string }
+    | { name: 'syncTo'; folder: string }
+    | { name: 'notice'; request: Request }
 
   let current = $state<AppState | null>(null)
-  let error = $state('')
+  let view = $state<View>({ name: 'projects' })
+  let handled = 0
 
-  /** Runs a call to Go, showing its error in the window. */
-  async function attempt(action: () => Promise<void>): Promise<void> {
-    error = ''
-    try {
-      await action()
-    } catch (err) {
-      error = errorText(err)
+  const project = $derived.by(() => {
+    if (view.name !== 'project') return undefined
+    const root = view.root.toLowerCase()
+    return current?.projects.find((p) => p.root.toLowerCase() === root)
+  })
+
+  function receive(next: AppState): void {
+    current = next
+    if (next.request && next.request.id > handled) {
+      handled = next.request.id
+      view = viewFor(next.request)
     }
   }
 
-  const refresh = () =>
-    attempt(async () => {
-      current = await app().State()
-    })
+  function viewFor(request: Request): View {
+    switch (request.kind) {
+      case 'syncTo':
+        return { name: 'syncTo', folder: request.path }
+      case 'project':
+        return { name: 'project', root: request.path }
+      case 'problem':
+        showToast(request.detail, 'error')
+        return { name: 'projects' }
+      default:
+        return { name: 'notice', request }
+    }
+  }
+
+  const refresh = () => attempt(async () => receive(await app().State()))
+  const openProject = (root: string) => (view = { name: 'project', root })
+  const openProjects = () => (view = { name: 'projects' })
+  const syncTo = (folder: string) => (view = { name: 'syncTo', folder })
 
   onMount(() => {
     void refresh()
-    return onState((next) => (current = next))
+    return onState(receive)
   })
 </script>
 
-<main>
-  <h1>{t('title')}</h1>
-  <p class="muted">{t('prototype')}</p>
-  {#if error}
-    <p class="error" role="alert">{error}</p>
-  {/if}
+<!-- Settings can change outside the window, such as a new google-client.json. -->
+<svelte:window onfocus={refresh} />
 
+<header>
+  <strong>{t('title')}</strong>
+  <nav>
+    <button aria-current={view.name !== 'settings' ? 'page' : undefined} onclick={openProjects}>
+      {t('nav.projects')}
+    </button>
+    <button aria-current={view.name === 'settings' ? 'page' : undefined} onclick={() => (view = { name: 'settings' })}>
+      {t('nav.settings')}
+    </button>
+  </nav>
+</header>
+
+<main>
   {#if current}
-    <AccountsPanel state={current} {attempt} {refresh} />
-    <UploadPanel accounts={current.accounts} upload={current.upload} {attempt} />
-    <section>
-      <h2>{t('launch.title')}</h2>
-      <ul>
-        {#each current.launches as launch (launch.id)}
-          <li>
-            <time datetime={launch.time}>{new Date(launch.time).toLocaleTimeString()}</time>
-            <strong>{t(`launch.${launch.action}`)}</strong>
-            <span class="path">{launch.path}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
+    {#if view.name === 'settings'}
+      <SettingsView state={current} />
+    {:else if view.name === 'syncTo'}
+      {#key view.folder}
+        <SyncToView state={current} folder={view.folder} ondone={openProject} oncancel={openProjects} />
+      {/key}
+    {:else if view.name === 'notice'}
+      <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
+    {:else if project}
+      {#key project.root}
+        <ProjectView {project} onsyncto={syncTo} onback={openProjects} />
+      {/key}
+    {:else}
+      <ProjectsView state={current} onopen={openProject} onsyncto={syncTo} />
+    {/if}
   {/if}
 </main>
 
+<ConfirmDialog />
+<Toasts />
+
 <style>
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+  }
+
+  nav button {
+    border-color: transparent;
+  }
+
+  nav button[aria-current] {
+    border-bottom-color: var(--accent);
+    border-radius: 0;
+    font-weight: 600;
+  }
+
   main {
     max-width: 760px;
     margin: 0 auto;
     padding: 20px;
-  }
-
-  h1 {
-    margin: 0;
-    font-size: 22px;
-  }
-
-  main :global(section) {
-    margin-top: var(--gap);
-    padding: 16px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
-    background: var(--surface);
-  }
-
-  main :global(h2) {
-    margin: 0 0 8px;
-    font-size: 15px;
-  }
-
-  main :global(.row) {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    gap: var(--gap);
-  }
-
-  main :global(.muted) {
-    margin: 4px 0;
-    color: var(--text-muted);
-  }
-
-  main :global(.error) {
-    color: var(--danger);
-    overflow-wrap: anywhere;
-  }
-
-  ul {
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  time {
-    color: var(--text-muted);
-  }
-
-  .path {
-    overflow-wrap: anywhere;
   }
 </style>

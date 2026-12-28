@@ -3,74 +3,62 @@ package main
 import (
 	"context"
 	"errors"
-	"fmt"
 	"log/slog"
-	"os/exec"
-	"path/filepath"
 	"slices"
-	"strings"
 	"sync"
-	"time"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/launch"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/syncer"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/tray"
 )
 
 // stateEvent carries a State to the window whenever something changes.
 const stateEvent = "state"
 
-// prototypeFolder keeps the prototype's uploads apart from real projects.
-const prototypeFolder = "Split Sink/_prototype/"
-
-// launchesKept is how many launches the window lists.
-const launchesKept = 20
-
-// Launch is one request to the running app.
-type Launch struct {
-	launch.Intent
-	ID   int    `json:"id"`
-	Time string `json:"time"`
-}
-
-// UploadStatus is where an upload stands.
-type UploadStatus string
+// RequestKind is what the window is asked to show.
+type RequestKind string
 
 const (
-	UploadRunning   UploadStatus = "running"
-	UploadDone      UploadStatus = "done"
-	UploadFailed    UploadStatus = "failed"
-	UploadCancelled UploadStatus = "cancelled"
+	RequestSyncTo     RequestKind = "syncTo"     // ask where the folder Path goes
+	RequestProject    RequestKind = "project"    // the project at Path
+	RequestNotProject RequestKind = "notProject" // Sync now on a folder of no project
+	RequestCopied     RequestKind = "copied"     // the project at Path is a copy
+	RequestProblem    RequestKind = "problem"    // Detail says what went wrong
 )
 
-// Upload is the current or last upload.
-type Upload struct {
-	Folder     string         `json:"folder"`
-	Account    string         `json:"account"`
-	RemotePath string         `json:"remotePath"`
-	Status     UploadStatus   `json:"status"`
-	Error      string         `json:"error"`
-	Progress   cloud.Progress `json:"progress"`
+// Request comes from Explorer or the tray. Each has a new ID.
+type Request struct {
+	ID     int         `json:"id"`
+	Kind   RequestKind `json:"kind"`
+	Path   string      `json:"path"`
+	Detail string      `json:"detail"`
 }
 
 // State is everything the window shows.
 type State struct {
-	GoogleReady      bool     `json:"googleReady"`
-	GoogleProblem    string   `json:"googleProblem"`
-	GoogleClientPath string   `json:"googleClientPath"`
-	Accounts         []string `json:"accounts"`
-	Launches         []Launch `json:"launches"`
-	Upload           *Upload  `json:"upload"`
+	GoogleReady      bool                   `json:"googleReady"`
+	GoogleProblem    string                 `json:"googleProblem"`
+	GoogleClientPath string                 `json:"googleClientPath"`
+	Accounts         []string               `json:"accounts"`
+	Projects         []syncer.Project       `json:"projects"`
+	Paused           bool                   `json:"paused"`
+	Features         map[shell.Feature]bool `json:"features"`
+	Request          *Request               `json:"request"`
 }
 
 // App is bound to the frontend: each exported method is callable from it.
 type App struct {
-	cloud *cloud.Cloud
-	dir   string
-	first launch.Intent
-	tray  *tray.Tray
+	cloud  *cloud.Cloud
+	syncer *syncer.Syncer
+	shell  *shell.Shell
+	dir    string
+	first  launch.Intent
+	tray   *tray.Tray
 
 	// ctx is Wails' and is set once, in startup. Work runs under work, which
 	// ends when the app quits.
@@ -78,57 +66,102 @@ type App struct {
 	work    context.Context
 	stop    context.CancelFunc
 	started chan struct{}
+	synced  chan struct{} // closed when the syncer has stopped
 
 	mu           sync.Mutex
-	launches     []Launch
-	launchCount  int
-	upload       *Upload
-	cancelUpload context.CancelFunc
+	request      *Request
 	cancelSignIn context.CancelFunc
 }
 
 // NewApp makes the app for a first launch. It must have no effects: a second
 // launch gets this far too, before Wails hands it to the running app.
-func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) *App {
-	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{})}
+func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) (*App, error) {
+	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{})}
 	a.work, a.stop = context.WithCancel(context.Background())
-	return a
+	var err error
+	if a.shell, err = shell.Open(); err != nil {
+		return nil, err
+	}
+	a.syncer, err = syncer.Open(dir, accounts, a.changed)
+	return a, err
 }
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
-	a.record(a.first)
 	a.tray = tray.Start(tray.Actions{
-		Open: a.show,
-		Quit: func() { runtime.Quit(ctx) },
+		Open:        a.show,
+		OpenProject: func(root string) { a.ask(RequestProject, root, "") },
+		SyncAll:     a.syncer.SyncAll,
+		TogglePause: func() { a.syncer.SetPaused(!a.syncer.Paused()) },
+		Quit:        func() { runtime.Quit(ctx) },
 	})
 	close(a.started)
+	go func() {
+		a.syncer.Run(a.work)
+		close(a.synced)
+	}()
+	a.handle(a.first)
 }
 
 func (a *App) shutdown(context.Context) {
 	a.stop()
+	<-a.synced // git and uploads have let go of the project
 	a.tray.Stop()
 }
 
 // launched handles a second launch, which may come before startup is done.
 func (a *App) launched(in launch.Intent) {
-	a.record(in)
 	go func() {
 		<-a.started
-		if in.ShowsWindow() {
-			a.show()
-		}
-		a.changed()
+		a.handle(in)
 	}()
 }
 
-func (a *App) record(in launch.Intent) {
+func (a *App) handle(in launch.Intent) {
 	slog.Info("launch", "action", in.Action, "path", in.Path)
+	switch in.Action {
+	case launch.ActionOpen:
+		a.show()
+	case launch.ActionSyncTo:
+		a.ask(RequestSyncTo, in.Path, "")
+	case launch.ActionSyncNow:
+		a.syncFolder(in.Path)
+	}
+}
+
+// syncFolder syncs the project that path is in. The window stays as it is,
+// unless there is something to ask.
+func (a *App) syncFolder(path string) {
+	root, err := project.FindRoot(path)
+	if errors.Is(err, project.ErrNotProject) {
+		a.ask(RequestNotProject, path, "")
+		return
+	}
+	if err == nil {
+		err = a.syncer.Add(root)
+	}
+	switch {
+	case err == nil:
+		a.syncer.Sync(root)
+	case a.syncer.CopyOf(root) != "":
+		a.ask(RequestCopied, root, a.syncer.CopyOf(root))
+	default:
+		slog.Error("sync now", "path", path, "error", err)
+		a.ask(RequestProblem, path, err.Error())
+	}
+}
+
+// ask brings up the window to show something.
+func (a *App) ask(kind RequestKind, path, detail string) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.launchCount++
-	a.launches = slices.Insert(a.launches, 0, Launch{Intent: in, ID: a.launchCount, Time: time.Now().Format(time.RFC3339)})
-	a.launches = a.launches[:min(len(a.launches), launchesKept)]
+	id := 1
+	if a.request != nil {
+		id = a.request.ID + 1
+	}
+	a.request = &Request{ID: id, Kind: kind, Path: path, Detail: detail}
+	a.mu.Unlock()
+	a.changed()
+	a.show()
 }
 
 func (a *App) show() {
@@ -136,150 +169,52 @@ func (a *App) show() {
 	runtime.WindowShow(a.ctx)
 }
 
-func (a *App) changed() { runtime.EventsEmit(a.ctx, stateEvent, a.State()) }
+// changed tells the window and the tray. Nothing is shown any more once the
+// app is quitting.
+func (a *App) changed() {
+	if a.work.Err() != nil {
+		return
+	}
+	state := a.State()
+	a.tray.Show(trayView(state))
+	runtime.EventsEmit(a.ctx, stateEvent, state)
+}
+
+func trayView(state State) tray.View {
+	view := tray.View{Paused: state.Paused}
+	projects := slices.Clone(state.Projects)
+	slices.SortStableFunc(projects, func(x, y syncer.Project) int { return y.LastSync.Compare(x.LastSync) })
+	for _, p := range projects {
+		view.Recent = append(view.Recent, tray.Project{Root: p.Root, Name: p.Name})
+		switch {
+		case p.Status == syncer.Syncing:
+			view.State = tray.Syncing
+		case p.Status == syncer.Failed && view.State == tray.Idle:
+			view.State = tray.Attention
+		}
+	}
+	return view
+}
 
 // State is what the window shows now.
 func (a *App) State() State {
 	_, err := a.cloud.GoogleClient()
-	problem := ""
-	if err != nil && !errors.Is(err, cloud.ErrNoGoogleClient) {
-		problem = err.Error()
-	}
-	a.mu.Lock()
-	defer a.mu.Unlock()
 	state := State{
 		GoogleReady:      err == nil,
-		GoogleProblem:    problem,
 		GoogleClientPath: a.cloud.GoogleClientPath(),
 		Accounts:         a.cloud.Accounts(),
-		Launches:         slices.Clone(a.launches),
+		Projects:         a.syncer.Projects(),
+		Paused:           a.syncer.Paused(),
+		Features:         map[shell.Feature]bool{},
 	}
-	if a.upload != nil {
-		upload := *a.upload
-		state.Upload = &upload
+	if err != nil && !errors.Is(err, cloud.ErrNoGoogleClient) {
+		state.GoogleProblem = err.Error()
 	}
+	for _, f := range []shell.Feature{shell.ExplorerMenu, shell.StartWithWindows} {
+		state.Features[f] = a.shell.On(f)
+	}
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	state.Request = a.request
 	return state
-}
-
-// Connect signs in to Google in the browser and returns when that is done.
-func (a *App) Connect(nickname string) error {
-	ctx, cancel := context.WithCancel(a.work)
-	defer cancel()
-	a.mu.Lock()
-	if a.cancelSignIn != nil {
-		a.mu.Unlock()
-		return errors.New("a sign-in is already open in the browser")
-	}
-	a.cancelSignIn = cancel
-	a.mu.Unlock()
-	defer func() {
-		a.mu.Lock()
-		a.cancelSignIn = nil
-		a.mu.Unlock()
-	}()
-
-	err := a.cloud.SignIn(ctx, nickname, func(url string) { runtime.BrowserOpenURL(a.ctx, url) })
-	if errors.Is(err, context.Canceled) {
-		return nil
-	}
-	if err != nil {
-		return err
-	}
-	a.show()
-	a.changed()
-	return nil
-}
-
-// CancelConnect stops waiting for the browser.
-func (a *App) CancelConnect() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.cancelSignIn != nil {
-		a.cancelSignIn()
-	}
-}
-
-// Disconnect forgets an account's login on this PC.
-func (a *App) Disconnect(nickname string) error {
-	if err := a.cloud.Remove(nickname); err != nil {
-		return err
-	}
-	a.changed()
-	return nil
-}
-
-// PickFolder shows the folder picker; "" when cancelled.
-func (a *App) PickFolder(title string) (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title})
-}
-
-// OpenDataFolder shows the app's settings folder in Explorer.
-func (a *App) OpenDataFolder() error { return exec.Command("explorer.exe", a.dir).Start() }
-
-// StartUpload begins copying folder to an account. Its progress and result
-// arrive as State events.
-func (a *App) StartUpload(account, folder string) error {
-	a.mu.Lock()
-	if a.cancelUpload != nil {
-		a.mu.Unlock()
-		return errors.New("an upload is already running")
-	}
-	ctx, cancel := context.WithCancel(a.work)
-	a.cancelUpload = cancel
-	upload := &Upload{Folder: folder, Account: account, RemotePath: prototypeFolder + filepath.Base(folder), Status: UploadRunning}
-	a.upload = upload
-	a.mu.Unlock()
-
-	go func() {
-		defer cancel()
-		a.tray.Set(tray.Syncing)
-		a.changed()
-		job := cloud.Copy{
-			Account:    account,
-			Folder:     folder,
-			RemotePath: upload.RemotePath,
-			Previous:   "Split Sink/_previous/_prototype/" + time.Now().Format("2006-01-02 15.04.05"),
-		}
-		inUse, err := a.cloud.Upload(ctx, job, func(p cloud.Progress) {
-			a.mu.Lock()
-			upload.Progress = p
-			a.mu.Unlock()
-			a.changed()
-		})
-		if err == nil && len(inUse) > 0 {
-			err = fmt.Errorf("in use, so not uploaded: %s", strings.Join(inUse, ", "))
-		}
-		a.finish(upload, err)
-	}()
-	return nil
-}
-
-func (a *App) finish(upload *Upload, err error) {
-	icon := tray.Idle
-	a.mu.Lock()
-	switch {
-	case err == nil:
-		upload.Status = UploadDone
-	case errors.Is(err, context.Canceled):
-		upload.Status = UploadCancelled
-	default:
-		upload.Status, upload.Error = UploadFailed, err.Error()
-		icon = tray.Attention
-		slog.Error("upload failed", "folder", upload.Folder, "error", err)
-	}
-	a.cancelUpload = nil
-	a.mu.Unlock()
-	if a.work.Err() == nil { // not while quitting
-		a.tray.Set(icon)
-		a.changed()
-	}
-}
-
-// CancelUpload stops the running upload. Files already copied stay.
-func (a *App) CancelUpload() {
-	a.mu.Lock()
-	defer a.mu.Unlock()
-	if a.cancelUpload != nil {
-		a.cancelUpload()
-	}
 }

@@ -310,16 +310,29 @@ func TestPush(t *testing.T) {
 	}
 }
 
-func TestOpenAndLarger(t *testing.T) {
+func TestOpenOutsideARepository(t *testing.T) {
 	t.Parallel()
 	if _, err := Open(t.Context(), t.TempDir()); !errors.Is(err, ErrNotRepo) {
 		t.Errorf("outside a repository: %v", err)
 	}
+}
+
+func TestSetIdentity(t *testing.T) {
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	r := newRepo(t)
-	r.write(t, "assets/raw/big.bin", "12345")
-	r.write(t, "assets/small.bin", "1234")
-	got, err := r.Larger("assets", 4)
-	if want := []File{{Path: "assets/raw/big.bin", Size: 5}}; err != nil || !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v %v", got, err)
+	r.write(t, "a.txt", "a")
+	if err := r.Save(t.Context(), "note"); !errors.Is(err, ErrNoIdentity) {
+		t.Fatalf("without a name: %v", err)
+	}
+	if err := SetIdentity(t.Context(), "Ann", " "); err == nil {
+		t.Error("accepted no address")
+	}
+	if err := SetIdentity(t.Context(), "Ann O'Test", "ann@example.com"); err != nil {
+		t.Fatal(err)
+	}
+	r.save(t)
+	if got := r.must(t, "log", "-1", "--format=%an <%ae>"); got != "Ann O'Test <ann@example.com>" {
+		t.Errorf("got %s", got)
 	}
 }

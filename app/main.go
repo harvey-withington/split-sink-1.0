@@ -52,7 +52,10 @@ func run() error {
 	}
 	cwd, _ := os.Getwd()
 	first := launch.Parse(os.Args[1:], cwd)
-	app := NewApp(accounts, dir, first)
+	app, err := NewApp(accounts, dir, first)
+	if err != nil {
+		return err
+	}
 	return wails.Run(&options.App{
 		Title:       "Split Sink",
 		Width:       760,

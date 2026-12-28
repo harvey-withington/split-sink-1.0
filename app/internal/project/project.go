@@ -252,6 +252,26 @@ next:
 	}
 }
 
+// Adopt takes what Complete chose for an earlier reading of this project.
+// Routes changed since then keep their blanks.
+func (p *Project) Adopt(completed *Project) {
+	if p.ID == "" {
+		p.ID = completed.ID
+	}
+	if p.Name == "" {
+		p.Name = completed.Name
+	}
+	p.Routes = slices.Clone(p.Routes)
+	for i := range p.Routes {
+		r := &p.Routes[i]
+		for _, c := range completed.Routes {
+			if c.Path == r.Path && c.To == r.To && c.Account == r.Account {
+				r.RemotePath = c.RemotePath
+			}
+		}
+	}
+}
+
 // Separate makes a copied project folder a project of its own, with its own
 // Drive folders once Complete has chosen them.
 func (p *Project) Separate() {

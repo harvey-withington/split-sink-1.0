@@ -33,6 +33,10 @@ type Syncer struct {
 
 	wake chan struct{}
 
+	// files is held to change a project file, .gitignore or git's index, so
+	// that the window and a running sync don't undo each other's work.
+	files sync.Mutex
+
 	mu      sync.Mutex
 	known   []known
 	states  map[string]Project  // by root; what the last sync found
@@ -62,6 +66,7 @@ func Open(dir string, c Cloud, changed func()) (*Syncer, error) {
 
 // Run syncs whatever is queued until ctx ends.
 func (s *Syncer) Run(ctx context.Context) {
+	s.readAll()
 	for ctx.Err() == nil {
 		jobCtx, root := s.next(ctx)
 		if root == "" {
@@ -98,19 +103,6 @@ func (s *Syncer) finish(jobCtx context.Context, root string) {
 	}
 	s.cancel(nil)
 	s.running, s.cancel = "", nil
-}
-
-// Add makes the project at root one that this PC knows.
-func (s *Syncer) Add(root string) error {
-	p, err := project.Load(root)
-	if err != nil {
-		return err
-	}
-	if err := s.identify(p); err != nil {
-		return err
-	}
-	s.changed()
-	return nil
 }
 
 func (s *Syncer) identify(p *project.Project) error {

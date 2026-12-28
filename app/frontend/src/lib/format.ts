@@ -11,6 +11,13 @@ export function formatBytes(bytes: number): string {
   return new Intl.NumberFormat('en', {
     style: 'unit',
     unit: units[unit],
+    unitDisplay: unit === 0 ? 'long' : 'short',
     maximumFractionDigits: value < 10 && unit > 0 ? 1 : 0,
   }).format(value)
+}
+
+/** A Go time as local text, or "" for Go's zero time. */
+export function formatTime(time: string): string {
+  if (!time || time.startsWith('0001-')) return ''
+  return new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
 }

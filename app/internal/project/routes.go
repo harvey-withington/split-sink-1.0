@@ -153,6 +153,22 @@ func (p *Project) SetRoute(folder string, to Destination, account string) error 
 	return nil
 }
 
+// MoveRoute follows a routed folder that was renamed or moved. It keeps its
+// Drive folder, so nothing is uploaded again.
+func (p *Project) MoveRoute(from, to string) error {
+	routes := slices.Clone(p.Routes)
+	i := slices.IndexFunc(routes, func(r Route) bool { return strings.EqualFold(r.Path, from) })
+	if i < 0 {
+		return fmt.Errorf("%s has no destination of its own", from)
+	}
+	routes[i].Path = to
+	if err := checkRoutes(routes); err != nil {
+		return err
+	}
+	p.Routes = routes
+	return nil
+}
+
 // RemoveRoute sends the folder at path back to git.
 func (p *Project) RemoveRoute(folder string) {
 	p.Routes = slices.DeleteFunc(slices.Clone(p.Routes), func(r Route) bool { return strings.EqualFold(r.Path, folder) })

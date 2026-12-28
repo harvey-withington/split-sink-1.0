@@ -1,15 +1,6 @@
 // Typed access to the Go service (window.go.main.App) and the Wails runtime.
 // Declared by hand, not imported from the generated wailsjs/ folder, so the
-// frontend type-checks and tests without running Wails. Mirrors app/app.go.
-
-export type LaunchAction = 'open' | 'tray' | 'sync-to' | 'sync-now'
-
-export interface Launch {
-  id: number
-  action: LaunchAction
-  path: string
-  time: string
-}
+// frontend type-checks and tests without running Wails. Mirrors app/app*.go.
 
 export interface Progress {
   bytes: number
@@ -18,13 +9,52 @@ export interface Progress {
   totalFiles: number
 }
 
-export interface Upload {
-  folder: string
+export type Destination = 'cloud' | 'git' | 'nowhere'
+export type Status = 'idle' | 'queued' | 'syncing' | 'synced' | 'willRetry' | 'failed'
+export type ProblemCode =
+  | 'projectMissing'
+  | 'newerVersion'
+  | 'copied'
+  | 'folderMissing'
+  | 'signIn'
+  | 'noGoogleClient'
+  | 'offline'
+  | 'ignoreBlock'
+  | 'pushBehind'
+  | 'other'
+
+export interface Problem {
+  code: ProblemCode
+  detail: string
+}
+
+export interface Folder {
+  path: string
+  to: Destination
   account: string
-  remotePath: string
-  status: 'running' | 'done' | 'failed' | 'cancelled'
-  error: string
+  status: Status
   progress: Progress
+  inUse: string[]
+  problem: Problem | null
+  tracked: number
+}
+
+export interface Project {
+  root: string
+  name: string
+  status: Status
+  lastSync: string
+  folders: Folder[]
+  problems: Problem[]
+}
+
+export type Feature = 'explorerMenu' | 'startWithWindows'
+
+export interface Request {
+  id: number
+  kind: 'syncTo' | 'project' | 'notProject' | 'copied' | 'problem'
+  path: string
+  detail: string
 }
 
 export interface AppState {
@@ -32,8 +62,58 @@ export interface AppState {
   googleProblem: string
   googleClientPath: string
   accounts: string[]
-  launches: Launch[]
-  upload: Upload | null
+  projects: Project[]
+  paused: boolean
+  features: Record<Feature, boolean>
+  request: Request | null
+}
+
+export interface FileSize {
+  path: string
+  size: number
+}
+
+export interface FolderInfo {
+  folder: string
+  root: string
+  isProject: boolean
+  parents: string[]
+  path: string
+  to: Destination
+  account: string
+  copyOf: string
+  gitMissing: boolean
+  repo: boolean
+  tracked: number
+  files: number
+  bytes: number
+  large: FileSize[]
+}
+
+export interface Choice {
+  root: string
+  path: string
+  to: Destination
+  account: string
+  makeRepo: boolean
+  stopTracking: boolean
+  sync: boolean
+}
+
+export interface Change extends FileSize {
+  kind: 'added' | 'modified' | 'deleted'
+}
+
+export interface Version {
+  gitMissing: boolean
+  repo: boolean
+  remote: boolean
+  changes: Change[]
+}
+
+export interface SaveResult {
+  needsIdentity: boolean
+  pushProblem: string
 }
 
 /** The bound Go methods. Each rejects with the Go error text. */
@@ -42,10 +122,23 @@ export interface AppBindings {
   Connect(nickname: string): Promise<void>
   CancelConnect(): Promise<void>
   Disconnect(nickname: string): Promise<void>
-  PickFolder(title: string): Promise<string>
+  SetFeature(feature: Feature, on: boolean): Promise<void>
+  SetGitIdentity(name: string, email: string): Promise<void>
+  DownloadGit(): Promise<void>
+  PickFolder(title: string, dir: string): Promise<string>
   OpenDataFolder(): Promise<void>
-  StartUpload(account: string, folder: string): Promise<void>
-  CancelUpload(): Promise<void>
+  Inspect(folder: string, root: string): Promise<FolderInfo>
+  Route(choice: Choice): Promise<void>
+  MakeRepo(root: string): Promise<void>
+  MoveFolder(root: string, path: string, folder: string): Promise<void>
+  StopTracking(root: string, path: string): Promise<void>
+  Separate(root: string): Promise<void>
+  Sync(root: string): Promise<void>
+  SyncAll(): Promise<void>
+  SetPaused(paused: boolean): Promise<void>
+  Forget(root: string): Promise<void>
+  Version(root: string): Promise<Version>
+  SaveVersion(root: string, note: string): Promise<SaveResult>
 }
 
 export interface WailsRuntime {

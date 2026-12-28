@@ -3,7 +3,6 @@ package gitrepo
 import (
 	"context"
 	"errors"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
@@ -108,6 +107,7 @@ func (r *Repo) Save(ctx context.Context, note string) error {
 	if _, err := r.git(ctx, "var", "GIT_COMMITTER_IDENT"); err != nil {
 		return ErrNoIdentity
 	}
+	ctx = context.WithoutCancel(ctx) // stopping git here could leave its index locked
 	if _, err := r.git(ctx, "add", "--all", "--", "."); err != nil {
 		return err
 	}
@@ -119,6 +119,26 @@ func (r *Repo) Save(ctx context.Context, note string) error {
 	}
 	_, err = r.gitInput(ctx, note, args...)
 	return err
+}
+
+// SetIdentity tells git whose name to put on versions, in every repository of
+// this Windows user.
+func SetIdentity(ctx context.Context, name, email string) error {
+	name, email = strings.TrimSpace(name), strings.TrimSpace(email)
+	if name == "" || email == "" {
+		return errors.New("git needs both a name and an email address")
+	}
+	exe, err := findGit()
+	if err != nil {
+		return err
+	}
+	r := &Repo{exe: exe, root: os.TempDir()}
+	for _, setting := range [][2]string{{"user.name", name}, {"user.email", email}} {
+		if _, err := r.git(ctx, "config", "--global", setting[0], setting[1]); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ready refuses states where a new commit would do harm.
@@ -202,29 +222,4 @@ func (r *Repo) Push(ctx context.Context) error {
 		return ErrBehind
 	}
 	return err
-}
-
-// File is a file and its size.
-type File struct {
-	Path string `json:"path"` // from the project root, with forward slashes
-	Size int64  `json:"size"`
-}
-
-// Larger lists the files in folder over limit bytes, to warn about before the
-// folder goes back to git.
-func (r *Repo) Larger(folder string, limit int64) ([]File, error) {
-	found := []File{}
-	err := filepath.WalkDir(filepath.Join(r.root, filepath.FromSlash(folder)), func(path string, d fs.DirEntry, err error) error {
-		if err != nil || !d.Type().IsRegular() {
-			return err
-		}
-		info, err := d.Info()
-		if err != nil || info.Size() <= limit {
-			return err
-		}
-		rel, err := filepath.Rel(r.root, path)
-		found = append(found, File{Path: filepath.ToSlash(rel), Size: info.Size()})
-		return err
-	})
-	return found, err
 }

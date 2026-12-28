@@ -6,7 +6,7 @@ A Windows tray app for projects that mix small files and huge ones. Right-click
 a folder, choose where it goes, and it stays out of git and is copied to Google
 Drive.
 
-**Status:** an early prototype. There is no release yet.
+**Status:** in development. There is no release yet.
 
 ## Install
 

@@ -1,0 +1,181 @@
+package syncer
+
+import (
+	"context"
+	"errors"
+	"slices"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
+)
+
+// Add makes the project at root one that this PC knows.
+func (s *Syncer) Add(root string) error {
+	p, err := project.Load(root)
+	if err != nil {
+		return err
+	}
+	if err := s.identify(p); err != nil {
+		return err
+	}
+	s.showFolders(p)
+	return nil
+}
+
+// Edit changes the project at root, or a new one if there is none yet, and
+// brings .gitignore in line. A sync that is running carries on as it began.
+func (s *Syncer) Edit(ctx context.Context, root string, change func(*project.Project) error) error {
+	s.files.Lock()
+	defer s.files.Unlock()
+	p, err := project.Load(root)
+	if errors.Is(err, project.ErrNotProject) {
+		p, err = project.New(root), nil
+	}
+	if err != nil {
+		return err
+	}
+	if p.ReadOnly {
+		return project.ErrReadOnly
+	}
+	if err := change(p); err != nil {
+		return err
+	}
+	if other := s.copyOf(p); other != "" {
+		return errCopied{other}
+	}
+	if err := p.Save(); err != nil {
+		return err
+	}
+	if err := s.identify(p); err != nil {
+		return err
+	}
+	s.showFolders(p)
+	_, err = openRepo(ctx, p)
+	return err
+}
+
+// CopyOf is the folder that the project at root was copied from, if this PC
+// knows it, or "".
+func (s *Syncer) CopyOf(root string) string {
+	p, err := project.Load(root)
+	if err != nil {
+		return ""
+	}
+	return s.copyOf(p)
+}
+
+func (s *Syncer) copyOf(p *project.Project) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	_, err := identify(s.known, p)
+	var copied errCopied
+	if errors.As(err, &copied) {
+		return copied.other
+	}
+	return ""
+}
+
+// readAll shows the folders of every known project before its first sync.
+func (s *Syncer) readAll() {
+	for _, listed := range s.Projects() {
+		p, err := project.Load(listed.Root)
+		if err != nil {
+			s.update(listed.Root, func(state *Project) {
+				state.Status, state.Problems = Failed, []Problem{*problemOf(err)}
+			})
+			continue
+		}
+		p.Root = listed.Root
+		s.showFolders(p)
+	}
+}
+
+// showFolders lists p's folders, keeping what is known of those that haven't
+// changed.
+func (s *Syncer) showFolders(p *project.Project) {
+	s.update(s.listed(p.Root), func(state *Project) {
+		folders := foldersOf(p, Idle)
+		for i, f := range folders {
+			old := slices.IndexFunc(state.Folders, func(o Folder) bool {
+				return o.Path == f.Path && o.To == f.To && o.Account == f.Account
+			})
+			if old >= 0 {
+				folders[i] = state.Folders[old]
+			}
+		}
+		state.Folders = folders
+		if state.Status == "" {
+			state.Status = Idle
+		}
+	})
+}
+
+// listed is the one spelling of root that is used as a key.
+func (s *Syncer) listed(root string) string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if i := indexOf(s.known, root); i >= 0 {
+		return s.known[i].Root
+	}
+	return root
+}
+
+// Version is what saving a version would do.
+type Version struct {
+	GitMissing bool             `json:"gitMissing"`
+	Repo       bool             `json:"repo"`
+	Remote     bool             `json:"remote"`
+	Changes    []gitrepo.Change `json:"changes"`
+}
+
+// Version lists the changes since the last version of the project at root.
+func (s *Syncer) Version(ctx context.Context, root string) (Version, error) {
+	v := Version{Changes: []gitrepo.Change{}}
+	repo, err := gitrepo.Open(ctx, root)
+	switch {
+	case errors.Is(err, gitrepo.ErrGitMissing):
+		v.GitMissing = true
+		return v, nil
+	case errors.Is(err, gitrepo.ErrNotRepo):
+		return v, nil
+	case err != nil:
+		return v, err
+	}
+	v.Repo = true
+	if v.Remote, err = repo.HasRemote(ctx); err != nil {
+		return v, err
+	}
+	v.Changes, err = repo.Changes(ctx)
+	return v, err
+}
+
+// SaveVersion commits everything that goes to git, then pushes if there is
+// somewhere to push to. If only the push failed, saved is still true.
+func (s *Syncer) SaveVersion(ctx context.Context, root, note string) (saved bool, err error) {
+	repo, err := s.commit(ctx, root, note)
+	if err != nil {
+		return false, err
+	}
+	return true, push(ctx, repo)
+}
+
+func (s *Syncer) commit(ctx context.Context, root, note string) (*gitrepo.Repo, error) {
+	s.files.Lock()
+	defer s.files.Unlock()
+	p, err := project.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	if p.ReadOnly {
+		return nil, project.ErrReadOnly
+	}
+	repo, err := gitrepo.Open(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	// First, or a folder that belongs in the cloud could end up in git.
+	if err := repo.Ignore(ctx, p.OutsideGit()); err != nil {
+		return nil, err
+	}
+	return repo, repo.Save(ctx, note)
+}

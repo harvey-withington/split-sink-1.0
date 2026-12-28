@@ -8,6 +8,8 @@
   --accent: #2563eb;
   --on-accent: #ffffff;
   --danger: #b91c1c;
+  --on-danger: #ffffff;
+  --overlay: rgb(9 30 66 / 45%);
   --radius: 8px;
   --gap: 12px;
 
@@ -24,6 +26,8 @@
     --accent: #60a5fa;
     --on-accent: #0b1017;
     --danger: #fca5a5;
+    --on-danger: #1c0b0b;
+    --overlay: rgb(0 0 0 / 60%);
   }
 }
 
@@ -68,4 +72,76 @@ button.primary {
 :focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
+}
+
+button.danger {
+  border-color: var(--danger);
+  background: var(--danger);
+  color: var(--on-danger);
+}
+
+h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+h2 {
+  margin: 0;
+  font-size: 15px;
+}
+
+p {
+  margin: 8px 0;
+}
+
+section {
+  margin: var(--gap) 0;
+  padding: 16px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+summary {
+  cursor: pointer;
+}
+
+ul {
+  margin: 8px 0;
+  padding-left: 20px;
+}
+
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px var(--gap);
+}
+
+.between {
+  justify-content: space-between;
+}
+
+.end {
+  justify-content: flex-end;
+}
+
+.check {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+}
+
+.muted {
+  color: var(--text-muted);
+}
+
+.error {
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.path {
+  overflow-wrap: anywhere;
 }

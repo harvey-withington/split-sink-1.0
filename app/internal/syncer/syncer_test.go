@@ -40,6 +40,7 @@ type fakeCloud struct {
 	mu      sync.Mutex
 	folders map[string]bool // "account:path"
 	jobs    []cloud.Copy
+	exists  func() // called by Exists
 	// upload plays the nth upload, counted from 1; nil means it works.
 	upload func(ctx context.Context, n int, job cloud.Copy) ([]string, error)
 }
@@ -57,6 +58,9 @@ func (f *fakeCloud) Upload(ctx context.Context, job cloud.Copy, report func(clou
 }
 
 func (f *fakeCloud) Exists(_ context.Context, account, remotePath string) (bool, error) {
+	if f.exists != nil {
+		f.exists()
+	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.folders[account+":"+remotePath], nil
@@ -456,5 +460,70 @@ func TestForget(t *testing.T) {
 	s.add(t, root)
 	if err := s.Forget(strings.ToUpper(root)); err != nil || len(s.Projects()) != 0 {
 		t.Errorf("%v %+v", err, s.Projects())
+	}
+}
+
+// A folder added while a sync is choosing Drive folders must not be lost.
+func TestEditDuringSync(t *testing.T) {
+	t.Parallel()
+	f := &fakeCloud{}
+	s := start(t, f)
+	root := newProject(t, map[string]string{"assets": "personal"})
+	write(t, filepath.Join(root, "audio", "a.wav"), "x")
+	s.add(t, root)
+	var once sync.Once
+	f.exists = func() {
+		once.Do(func() {
+			err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("audio", project.Cloud, "work") })
+			if err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	if got := s.syncNow(t, root); got.Status != Synced || len(got.Folders) != 2 {
+		t.Errorf("got %+v", got)
+	}
+	want := map[string]bool{"personal:Split Sink/video/assets": true, "work:Split Sink/video/audio": true}
+	if !reflect.DeepEqual(f.folders, want) {
+		t.Errorf("folders %v", f.folders)
+	}
+}
+
+func TestEditAndSaveVersion(t *testing.T) {
+	t.Parallel()
+	s := start(t, &fakeCloud{})
+	root := filepath.Join(t.TempDir(), "plain")
+	write(t, filepath.Join(root, "cache", "big.tmp"), "x")
+	write(t, filepath.Join(root, "notes.txt"), "x")
+	if v, err := s.Version(t.Context(), root); err != nil || v.Repo {
+		t.Errorf("no repository: %+v %v", v, err)
+	}
+	git(t, root, "init", "--quiet")
+	err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("cache", project.Nowhere, "") })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if list := s.Projects(); len(list) != 1 || len(list[0].Folders) != 1 || list[0].Status != Idle {
+		t.Errorf("listed before a sync: %+v", list)
+	}
+	v, err := s.Version(t.Context(), root)
+	if err != nil || !v.Repo || v.Remote || len(v.Changes) != 3 {
+		t.Errorf("changes: %+v %v", v, err)
+	}
+	if saved, err := s.SaveVersion(t.Context(), root, "first"); err != nil || !saved {
+		t.Errorf("save: %v %v", saved, err)
+	}
+	if got := git(t, root, "ls-files"); got != ".gitignore\n.split-sink/project.json\nnotes.txt" {
+		t.Errorf("in git: %q", got)
+	}
+	// Renamed: it is found again under its new name.
+	if err := os.Rename(filepath.Join(root, "cache"), filepath.Join(root, "temp")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.MoveRoute("cache", "temp") }); err != nil {
+		t.Fatal(err)
+	}
+	if got := git(t, root, "status", "--porcelain", "--untracked-files=all"); strings.Contains(got, "temp") {
+		t.Errorf("the renamed folder shows up in git: %q", got)
 	}
 }

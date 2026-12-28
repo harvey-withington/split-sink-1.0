@@ -24,16 +24,16 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 	if p, err := s.prepare(ctx, root); err != nil {
 		fail(err)
 	} else {
-		s.update(root, func(state *Project) { state.Folders = foldersOf(p) })
-		repo, err := openRepo(ctx, p)
+		s.update(root, func(state *Project) { state.Folders = foldersOf(p, Synced) })
+		repo, err := s.openRepo(ctx, root)
 		fail(err)
 		ignored := err == nil
-		for i, r := range p.Routes {
+		for _, r := range p.Routes {
 			if r.To == project.Cloud {
-				s.upload(ctx, p, i)
+				s.upload(ctx, root, p, r)
 			}
 			if repo != nil && ctx.Err() == nil {
-				fail(s.git(ctx, repo, root, i, r.Path, ignored))
+				fail(s.git(ctx, repo, root, r.Path, ignored))
 			}
 		}
 		if repo != nil && ctx.Err() == nil {
@@ -45,48 +45,74 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 
 // prepare loads a project and settles where its cloud folders go.
 func (s *Syncer) prepare(ctx context.Context, root string) (*project.Project, error) {
-	p, err := project.Load(root)
-	if err != nil {
-		return nil, err
-	}
-	if p.ReadOnly {
-		return nil, project.ErrReadOnly
-	}
-	// Before Complete, as a copied folder mustn't choose or make anything.
-	if err := s.identify(p); err != nil {
-		return nil, err
-	}
-	changed, err := p.Complete(func(account, remotePath string) (bool, error) {
-		return s.cloud.Exists(ctx, account, remotePath)
-	})
-	if err != nil || !changed {
-		return p, err
-	}
-	// Made now and not by the first upload, so that no other project can
-	// choose the same ones in between.
-	for _, r := range p.Routes {
-		if r.To == project.Cloud {
-			if err := s.cloud.MakeFolder(ctx, r.Account, r.RemotePath); err != nil {
-				return nil, err
+	for {
+		p, err := project.Load(root)
+		if err != nil {
+			return nil, err
+		}
+		if p.ReadOnly {
+			return nil, project.ErrReadOnly
+		}
+		// Before Complete, as a copied folder mustn't choose or make anything.
+		if err := s.identify(p); err != nil {
+			return nil, err
+		}
+		changed, err := p.Complete(func(account, remotePath string) (bool, error) {
+			return s.cloud.Exists(ctx, account, remotePath)
+		})
+		if err != nil || !changed {
+			return p, err
+		}
+		// Made now and not by the first upload, so that no other project can
+		// choose the same ones in between.
+		for _, r := range p.Routes {
+			if r.To == project.Cloud {
+				if err := s.cloud.MakeFolder(ctx, r.Account, r.RemotePath); err != nil {
+					return nil, err
+				}
 			}
 		}
+		if err := s.keep(p); err != nil {
+			return nil, err
+		}
+		// Once more, as the user may have added a folder meanwhile.
 	}
-	if err := p.Save(); err != nil {
-		return nil, err
-	}
-	return p, s.identify(p)
 }
 
-func foldersOf(p *project.Project) []Folder {
+// keep saves what Complete chose, along with any change made since p was read.
+func (s *Syncer) keep(p *project.Project) error {
+	s.files.Lock()
+	defer s.files.Unlock()
+	latest, err := project.Load(p.Root)
+	if err != nil {
+		return err
+	}
+	latest.Adopt(p)
+	return latest.Save()
+}
+
+// foldersOf lists p's folders. Those that need no upload are in state local.
+func foldersOf(p *project.Project, local Status) []Folder {
 	folders := make([]Folder, 0, len(p.Routes))
 	for _, r := range p.Routes {
-		f := Folder{Path: r.Path, To: r.To, Account: r.Account, Status: Synced, InUse: []string{}}
-		if r.To == project.Cloud {
+		f := Folder{Path: r.Path, To: r.To, Account: r.Account, Status: local, InUse: []string{}}
+		if r.To == project.Cloud && local == Synced {
 			f.Status = Queued
 		}
 		folders = append(folders, f)
 	}
 	return folders
+}
+
+// openRepo reads the project file again, as its folders may have changed.
+func (s *Syncer) openRepo(ctx context.Context, root string) (*gitrepo.Repo, error) {
+	s.files.Lock()
+	defer s.files.Unlock()
+	p, err := project.Load(root)
+	if err != nil {
+		return nil, err
+	}
+	return openRepo(ctx, p)
 }
 
 // openRepo is the project's repository with its ignore rules up to date, or
@@ -102,13 +128,21 @@ func openRepo(ctx context.Context, p *project.Project) (*gitrepo.Repo, error) {
 	return repo, repo.Ignore(ctx, p.OutsideGit())
 }
 
-// upload copies the cloud folder of route i.
-func (s *Syncer) upload(ctx context.Context, p *project.Project, i int) {
-	r := p.Routes[i]
-	set := func(change func(*Folder)) {
-		s.update(p.Root, func(state *Project) { change(&state.Folders[i]) })
-	}
-	dir := filepath.Join(p.Root, filepath.FromSlash(r.Path))
+// updateFolder changes a folder's state, if it is still in the project.
+func (s *Syncer) updateFolder(root, path string, change func(*Folder)) {
+	s.update(root, func(state *Project) {
+		for i := range state.Folders {
+			if state.Folders[i].Path == path {
+				change(&state.Folders[i])
+			}
+		}
+	})
+}
+
+// upload copies the cloud folder of route r.
+func (s *Syncer) upload(ctx context.Context, root string, p *project.Project, r project.Route) {
+	set := func(change func(*Folder)) { s.updateFolder(root, r.Path, change) }
+	dir := filepath.Join(root, filepath.FromSlash(r.Path))
 	// Renamed or moved, most likely. The cloud copy stays as it is.
 	if missing(dir) {
 		set(func(f *Folder) { f.Status, f.Problem = Failed, &Problem{Code: FolderMissing, Detail: dir} })
@@ -164,18 +198,20 @@ func (s *Syncer) nextStamp() time.Time {
 // git counts the files of a routed folder that are still in git, after taking
 // them out if that was asked for and they are safely in the cloud. Unless git
 // ignores the folder, the next version would only put them back.
-func (s *Syncer) git(ctx context.Context, repo *gitrepo.Repo, root string, i int, folder string, ignored bool) error {
+func (s *Syncer) git(ctx context.Context, repo *gitrepo.Repo, root, folder string, ignored bool) error {
 	s.mu.Lock()
-	synced := s.states[root].Folders[i].Status == Synced
+	synced := slices.ContainsFunc(s.states[root].Folders, func(f Folder) bool { return f.Path == folder && f.Status == Synced })
 	asked := slices.Contains(s.untrack[root], folder)
 	s.mu.Unlock()
+	s.files.Lock()
+	defer s.files.Unlock()
 	var problem error
 	if asked && synced && ignored {
 		problem = repo.Untrack(ctx, folder)
 	}
 	n, err := repo.Tracked(ctx, folder)
 	if err == nil {
-		s.update(root, func(state *Project) { state.Folders[i].Tracked = n })
+		s.updateFolder(root, folder, func(f *Folder) { f.Tracked = n })
 	}
 	return errors.Join(problem, err)
 }

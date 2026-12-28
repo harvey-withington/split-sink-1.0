@@ -151,6 +151,7 @@ func (r *Repo) Untrack(ctx context.Context, folder string) error {
 	if err != nil || n == 0 {
 		return err
 	}
+	ctx = context.WithoutCancel(ctx) // stopping git here could leave its index locked
 	// Without --force: git refuses if a staged version exists nowhere else.
 	_, err = r.git(ctx, "--literal-pathspecs", "rm", "-r", "--cached", "--quiet", "--", folder)
 	return err
