@@ -72,6 +72,8 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     DownloadGit: done(),
     PickFolder: vi.fn(async () => ''),
     OpenDataFolder: done(),
+    AddProject: vi.fn(async (folder: string) => folder),
+    Subfolders: vi.fn(async () => ['assets', 'cache']),
     Inspect: vi.fn(async () => plain),
     Route: done(),
     MakeRepo: done(),
@@ -108,6 +110,27 @@ beforeAll(() => {
 
 beforeEach(() => {
   toasts.items = []
+})
+
+test('adding a project shows its folders, each with a destination', async () => {
+  const bindings = start(base, { PickFolder: vi.fn(async () => root) })
+  await userEvent.click(await button('Add a project…'))
+  expect(bindings.AddProject).toHaveBeenCalledWith(root)
+  expect(await screen.findByLabelText('Where assets goes')).toHaveValue('cloud:personal')
+  const cache = await screen.findByLabelText('Where cache goes')
+  expect(cache).toHaveValue('git')
+  await userEvent.selectOptions(cache, 'nowhere')
+  expect(bindings.Route).toHaveBeenCalledWith(expect.objectContaining({ root, path: 'cache', to: 'nowhere', sync: false }))
+})
+
+test('large files are only put in git after asking', async () => {
+  const large = [{ path: 'assets/clip.mov', size: 200 * 1024 ** 2 }]
+  const bindings = start({ ...base, request: request('project', root) }, { Inspect: vi.fn(async () => ({ ...plain, large })) })
+  const assetsTo = await screen.findByLabelText('Where assets goes')
+  await userEvent.selectOptions(assetsTo, 'git')
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+  expect(bindings.Route).not.toHaveBeenCalled()
+  await waitFor(() => expect(assetsTo).toHaveValue('cloud:personal'))
 })
 
 test('Sync to… routes a plain folder to Drive and shows its project', async () => {
@@ -222,9 +245,9 @@ test('saving a version asks for a name once, and says when only the push failed'
   expect(await screen.findByRole('alert')).toHaveTextContent('saved on this PC, but it couldn\'t be pushed: no network')
 })
 
-test('Sync now outside a project offers Sync to…', async () => {
+test('Sync now outside a project asks what the folder is', async () => {
   start({ ...base, request: request('notProject', plain.folder) })
-  await userEvent.click(await button('Sync to…'))
+  await userEvent.click(await button('It\'s inside a project…'))
   expect(await screen.findByLabelText('Project folder')).toHaveValue(root)
 })
 

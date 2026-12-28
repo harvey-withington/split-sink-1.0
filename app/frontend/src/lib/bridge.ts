@@ -127,6 +127,8 @@ export interface AppBindings {
   DownloadGit(): Promise<void>
   PickFolder(title: string, dir: string): Promise<string>
   OpenDataFolder(): Promise<void>
+  AddProject(folder: string): Promise<string>
+  Subfolders(root: string): Promise<string[]>
   Inspect(folder: string, root: string): Promise<FolderInfo>
   Route(choice: Choice): Promise<void>
   MakeRepo(root: string): Promise<void>

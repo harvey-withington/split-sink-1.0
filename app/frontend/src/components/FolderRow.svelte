@@ -3,20 +3,20 @@
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { attempt, confirmAction } from '../lib/ui.svelte'
+  import DestinationSelect from './DestinationSelect.svelte'
   import ProblemText from './ProblemText.svelte'
   import StatusMark from './StatusMark.svelte'
 
   interface Props {
     project: Project
     folder: Folder
-    onsyncto: (folder: string) => void
+    accounts: string[]
   }
 
-  let { project, folder, onsyncto }: Props = $props()
+  let { project, folder, accounts }: Props = $props()
 
   const progress = $derived(folder.progress)
-  const place = $derived(folder.to === 'cloud' ? t('to.cloud', { account: folder.account }) : t('to.nowhere'))
-  const onDisk = $derived(`${project.root}\\${folder.path.replaceAll('/', '\\')}`)
+
 
   const find = () =>
     attempt(async () => {
@@ -39,13 +39,11 @@
 
 <div class="folder">
   <div class="row between">
-    <span><strong class="path">{folder.path}</strong> <span class="muted">→ {place}</span></span>
+    <strong class="path">{folder.path}</strong>
     <span class="row">
       <!-- Nothing happens to a folder that goes nowhere, so it has no status. -->
       {#if folder.to === 'cloud'}<StatusMark status={folder.status} />{/if}
-      <button aria-label={t('folder.changeLabel', { path: folder.path })} onclick={() => onsyncto(onDisk)}>
-        {t('folder.change')}
-      </button>
+      <DestinationSelect {project} {accounts} path={folder.path} to={folder.to} account={folder.account} />
     </span>
   </div>
 

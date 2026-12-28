@@ -146,6 +146,41 @@ func parents(folder string) []string {
 	}
 }
 
+// AddProject makes folder a project, or finds the one it is already in, and
+// returns the project's folder.
+func (a *App) AddProject(folder string) (string, error) {
+	if len(parents(folder)) == 0 {
+		return "", errors.New("a whole drive can't be a project; choose a folder on it")
+	}
+	root, err := project.FindRoot(folder)
+	if err == nil {
+		return root, a.syncer.Add(root)
+	}
+	if !errors.Is(err, project.ErrNotProject) {
+		return "", err
+	}
+	return folder, a.syncer.Edit(a.work, folder, func(*project.Project) error { return nil })
+}
+
+// Subfolders lists the folders directly in root that can have a destination.
+func (a *App) Subfolders(root string) ([]string, error) {
+	entries, err := os.ReadDir(root)
+	if err != nil {
+		return nil, err
+	}
+	p, names := project.New(root), []string{}
+	for _, entry := range entries {
+		if !entry.IsDir() {
+			continue
+		}
+		// Refuses the folders of git and of the app itself.
+		if name, err := p.Rel(filepath.Join(root, entry.Name())); err == nil {
+			names = append(names, name)
+		}
+	}
+	return names, nil
+}
+
 // Choice is where the user wants a folder to go.
 type Choice struct {
 	Root    string              `json:"root"`

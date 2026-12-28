@@ -8,17 +8,16 @@
   interface Props {
     state: AppState
     onopen: (root: string) => void
-    onsyncto: (folder: string) => void
   }
 
-  let { state: current, onopen, onsyncto }: Props = $props()
+  let { state: current, onopen }: Props = $props()
 
   const none = $derived(current.projects.length === 0)
 
   const pick = () =>
     attempt(async () => {
       const folder = await app().PickFolder(t('projects.pickTitle'), '')
-      if (folder) onsyncto(folder)
+      if (folder) onopen(await app().AddProject(folder))
     })
 </script>
 

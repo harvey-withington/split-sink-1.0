@@ -16,6 +16,8 @@
   async function separate(): Promise<void> {
     if (await attempt(() => app().Separate(request.path))) ondone(request.path)
   }
+
+  const makeProject = () => attempt(async () => ondone(await app().AddProject(request.path)))
 </script>
 
 {#if request.kind === 'copied'}
@@ -29,7 +31,8 @@
   {#if request.kind === 'copied'}
     <button class="primary" onclick={separate}>{t('notice.separate')}</button>
   {:else}
-    <button class="primary" onclick={() => onsyncto(request.path)}>{t('syncTo.title')}</button>
+    <button class="primary" onclick={makeProject}>{t('notice.makeProject')}</button>
+    <button onclick={() => onsyncto(request.path)}>{t('notice.partOfProject')}</button>
   {/if}
   <button onclick={oncancel}>{t('cancel')}</button>
 </div>

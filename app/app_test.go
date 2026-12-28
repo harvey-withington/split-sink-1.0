@@ -4,6 +4,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
@@ -73,6 +74,36 @@ func TestInspectAndRoute(t *testing.T) {
 		t.Errorf("the project itself: %+v %v", info, err)
 	}
 	if _, err := a.Inspect(filepath.VolumeName(root)+`\`, ""); err == nil {
+		t.Error("a whole drive was accepted")
+	}
+}
+
+func TestAddProject(t *testing.T) {
+	t.Setenv("GIT_CEILING_DIRECTORIES", os.TempDir())
+	s, err := syncer.Open(t.TempDir(), nil, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &App{syncer: s, work: t.Context()}
+	root := filepath.Join(t.TempDir(), "video")
+	for _, name := range []string{"assets/raw", ".git", "cache"} {
+		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The second time, from a folder inside it, finds the same project.
+	for _, folder := range []string{root, filepath.Join(root, "assets", "raw")} {
+		if got, err := a.AddProject(folder); err != nil || got != root {
+			t.Errorf("%s: %q %v", folder, got, err)
+		}
+	}
+	if list := s.Projects(); len(list) != 1 || list[0].Name != "video" {
+		t.Errorf("projects: %+v", list)
+	}
+	if got, err := a.Subfolders(root); err != nil || !reflect.DeepEqual(got, []string{"assets", "cache"}) {
+		t.Errorf("subfolders: %q %v", got, err)
+	}
+	if _, err := a.AddProject(filepath.VolumeName(root) + `\`); err == nil {
 		t.Error("a whole drive was accepted")
 	}
 }

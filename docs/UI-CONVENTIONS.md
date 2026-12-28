@@ -46,6 +46,7 @@ Shared pieces are in `src/components/`:
 | `Toasts` | none; driven by `showToast(message, kind)` | Errors stay until dismissed |
 | `StatusMark` | `status` | A symbol and a word, never colour alone |
 | `ProblemText` | `problem` | Words for a problem code from Go |
+| `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
 | `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects a Google account, or says why it can't |
 
 ## Behaviours

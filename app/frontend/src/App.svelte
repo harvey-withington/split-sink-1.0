@@ -88,10 +88,16 @@
       <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
     {:else if project}
       {#key project.root}
-        <ProjectView {project} onsyncto={syncTo} onback={openProjects} />
+        <ProjectView
+          {project}
+          accounts={current.accounts}
+          onsettings={() => (view = { name: 'settings' })}
+          onsyncto={syncTo}
+          onback={openProjects}
+        />
       {/key}
     {:else}
-      <ProjectsView state={current} onopen={openProject} onsyncto={syncTo} />
+      <ProjectsView state={current} onopen={openProject} />
     {/if}
   {/if}
 </main>

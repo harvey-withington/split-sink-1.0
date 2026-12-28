@@ -1,0 +1,68 @@
+<script lang="ts">
+  import { app, type Destination, type Project } from '../lib/bridge'
+  import { formatBytes } from '../lib/format'
+  import { t, tn } from '../lib/i18n'
+  import { attempt, confirmAction } from '../lib/ui.svelte'
+
+  interface Props {
+    project: Project
+    path: string
+    to: Destination
+    account: string
+    accounts: string[]
+  }
+
+  let { project, path, to, account, accounts }: Props = $props()
+
+  const value = $derived(to === 'cloud' ? `cloud:${account}` : to)
+  // The project may name an account that this PC has no login for.
+  const missing = $derived(to === 'cloud' && !accounts.includes(account))
+
+  /** GitHub refuses very large files, so ask before they go to git. */
+  async function acceptsLargeFiles(): Promise<boolean> {
+    const { large } = await app().Inspect(`${project.root}\\${path.replaceAll('/', '\\')}`, project.root)
+    if (large.length === 0) return true
+    return confirmAction({
+      title: t('destination.largeTitle', { path }),
+      message: `${tn('syncTo.large', large.length)} ${large
+        .slice(0, 5)
+        .map((file) => `${file.path} (${formatBytes(file.size)})`)
+        .join(', ')}`,
+      confirmLabel: t('destination.largeConfirm'),
+    })
+  }
+
+  async function choose(select: HTMLSelectElement): Promise<void> {
+    const picked = select.value
+    let changed = false
+    await attempt(async () => {
+      if (picked === 'git' && !(await acceptsLargeFiles())) return
+      const cloud = picked.startsWith('cloud:')
+      await app().Route({
+        root: project.root,
+        path,
+        to: cloud ? 'cloud' : (picked as Destination),
+        account: cloud ? picked.slice('cloud:'.length) : '',
+        makeRepo: false,
+        stopTracking: false,
+        sync: false,
+      })
+      changed = true
+    })
+    if (!changed) select.value = value
+  }
+</script>
+
+<select {value} aria-label={t('destination.label', { path })} onchange={(event) => choose(event.currentTarget)}>
+  <option value="git">{t('to.git')}</option>
+  {#each accounts as name (name)}
+    <option value={`cloud:${name}`}>{t('to.cloud', { account: name })}</option>
+  {/each}
+  {#if missing}
+    <option value={`cloud:${account}`}>{t('syncTo.notConnected', { account })}</option>
+  {/if}
+  {#if accounts.length === 0}
+    <option disabled>{t('destination.noAccount')}</option>
+  {/if}
+  <option value="nowhere">{t('syncTo.nowhere')}</option>
+</select>

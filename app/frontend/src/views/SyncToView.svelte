@@ -38,6 +38,7 @@
     try {
       const found = await app().Inspect(folder, root)
       if (turn !== latest) return // another project folder was chosen since
+      if (found.isProject && !found.path) return ondone(found.root)
       const first = info === null
       info = found
       if (first || found.isProject) picked = found.to === 'cloud' ? `cloud:${found.account}` : found.to
@@ -75,8 +76,6 @@
   <p class="error" role="alert">{error}</p>
 {:else if !info}
   <p class="muted" role="status">{t('syncTo.looking')}</p>
-{:else if !info.path}
-  <p>{t('syncTo.isProject')}</p>
 {:else if info.copyOf}
   <p>{t('notice.copied', { path: info.root, original: info.copyOf })}</p>
   <button onclick={() => info && separate(info.root)}>{t('notice.separate')}</button>

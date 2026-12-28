@@ -3,11 +3,11 @@
 # running app. Windows appear briefly. Uses a throwaway data folder, so a Split
 # Sink already running is left alone.
 #
-#   npm run build; pwsh scripts/smoke-test.ps1 [-Screenshot out.png]
-param([string]$Screenshot)
+#   npm run build; pwsh scripts/smoke-test.ps1 [-Screenshot out.png] [-Exe other.exe]
+param([string]$Screenshot, [string]$Exe = "$PSScriptRoot\..\app\build\bin\SplitSink.exe")
 
 $ErrorActionPreference = 'Stop'
-$exe = Join-Path $PSScriptRoot '..\app\build\bin\SplitSink.exe' | Resolve-Path | ForEach-Object Path
+$exe = (Resolve-Path $Exe).Path
 $data = Join-Path ([IO.Path]::GetTempPath()) "split-sink-smoke-$PID"
 $env:SPLITSINK_DATA_DIR = $data
 $log = Join-Path $data 'split-sink.log'
