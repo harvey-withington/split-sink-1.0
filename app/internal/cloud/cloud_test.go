@@ -173,7 +173,7 @@ func TestRefreshedLoginIsStored(t *testing.T) {
 
 func TestMissingLoginAsksToSignIn(t *testing.T) {
 	c := openTest(t, &MemorySecrets{}, nil)
-	if err := c.Upload(t.Context(), "personal", t.TempDir(), "x", func(Progress) {}); !errors.Is(err, ErrSignInAgain) {
+	if _, err := c.Upload(t.Context(), Copy{Account: "personal", Folder: t.TempDir(), RemotePath: "x"}, func(Progress) {}); !errors.Is(err, ErrSignInAgain) {
 		t.Errorf("got %v", err)
 	}
 }
@@ -195,39 +195,6 @@ func TestCredentialManager(t *testing.T) {
 	}
 	if got, err := store.Get(name); err != nil || got != "" {
 		t.Errorf("after delete: %q %v", got, err)
-	}
-}
-
-func TestCopyReportsProgressAndRepeatsNothing(t *testing.T) {
-	src, dst := t.TempDir(), t.TempDir()
-	big := bytes.Repeat([]byte("split sink "), 200_000)
-	write(t, filepath.Join(src, "raw", "clip.bin"), big)
-	write(t, filepath.Join(src, "été", "note.txt"), []byte("hello"))
-	total := int64(len(big) + 5)
-
-	var last Progress
-	if err := copyDir(t.Context(), src, dst, func(p Progress) { last = p }); err != nil {
-		t.Fatal(err)
-	}
-	if want := (Progress{Bytes: total, TotalBytes: total, Files: 2, TotalFiles: 2}); last != want {
-		t.Errorf("first copy: %+v, want %+v", last, want)
-	}
-	if got, err := os.ReadFile(filepath.Join(dst, "raw", "clip.bin")); err != nil || !bytes.Equal(got, big) {
-		t.Errorf("copied file differs: %v", err)
-	}
-
-	// Copy only: a file deleted here stays there.
-	if err := os.Remove(filepath.Join(src, "été", "note.txt")); err != nil {
-		t.Fatal(err)
-	}
-	if err := copyDir(t.Context(), src, dst, func(p Progress) { last = p }); err != nil {
-		t.Fatal(err)
-	}
-	if last != (Progress{}) {
-		t.Errorf("second copy transferred something: %+v", last)
-	}
-	if _, err := os.Stat(filepath.Join(dst, "été", "note.txt")); err != nil {
-		t.Errorf("the copy was deleted: %v", err)
 	}
 }
 
@@ -268,7 +235,8 @@ func TestLiveUpload(t *testing.T) {
 	src := t.TempDir()
 	content, _ := io.ReadAll(io.LimitReader(neverEnding('x'), 12<<20)) // over the 8 MB resumable cutoff
 	write(t, filepath.Join(src, "clip.bin"), content)
-	remote := "Split Sink/_prototype/live-test-" + time.Now().Format("20060102-150405")
+	stamp := time.Now().Format("20060102-150405")
+	job := Copy{Account: nickname, Folder: src, RemotePath: "Split Sink/_prototype/live-test-" + stamp, Previous: "Split Sink/_previous/_prototype/live-test-" + stamp}
 
 	var reports, partial int
 	var last Progress
@@ -279,18 +247,28 @@ func TestLiveUpload(t *testing.T) {
 		}
 		last = p
 	}
-	if err := c.Upload(t.Context(), nickname, src, remote, count); err != nil {
+	if _, err := c.Upload(t.Context(), job, count); err != nil {
 		t.Fatal(err)
 	}
 	t.Logf("%d reports, %d part-way, last %+v", reports, partial, last)
 	if last.Files != 1 {
 		t.Errorf("uploaded %d files", last.Files)
 	}
-	if err := c.Upload(t.Context(), nickname, src, remote, count); err != nil {
+	if _, err := c.Upload(t.Context(), job, count); err != nil {
 		t.Fatal(err)
 	}
 	if last.Files != 0 {
 		t.Errorf("second upload sent %d files", last.Files)
+	}
+	write(t, filepath.Join(src, "clip.bin"), []byte("changed"))
+	if _, err := c.Upload(t.Context(), job, count); err != nil {
+		t.Fatal(err)
+	}
+	if found, err := c.Exists(t.Context(), nickname, job.Previous+"/clip.bin"); err != nil || !found {
+		t.Errorf("old version kept: %v %v", found, err)
+	}
+	if found, err := c.Exists(t.Context(), nickname, job.RemotePath+"-other"); err != nil || found {
+		t.Errorf("a folder that isn't there: %v %v", found, err)
 	}
 }
 

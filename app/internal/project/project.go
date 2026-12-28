@@ -9,7 +9,9 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 )
@@ -188,57 +190,99 @@ func (p *Project) Rel(folder string) (string, error) {
 }
 
 // Complete fills in what a template may leave out: the id, the name, and each
-// cloud route's Drive folder. taken reports whether another project already
-// uses a Drive folder; if so, this one gets a new name there. It reports
-// whether anything changed, and doesn't save.
-func (p *Project) Complete(taken func(account, remotePath string) bool) bool {
-	changed := false
+// cloud route's Drive folder. taken reports whether a Drive folder is already
+// there; if so, this project gets a new name for its own. That goes for folders
+// named in a template too, or every project made from it would share them. It
+// reports whether anything changed, and doesn't save.
+func (p *Project) Complete(taken func(account, remotePath string) (bool, error)) (bool, error) {
+	name, routes := p.Name, slices.Clone(p.Routes)
+	if name == "" {
+		name = filepath.Base(p.Root)
+	}
 	if p.ID == "" {
-		p.ID, changed = uuid.NewString(), true
+		for i, r := range routes {
+			if r.RemotePath == "" {
+				continue
+			}
+			used, err := taken(r.Account, r.RemotePath)
+			if err != nil {
+				return false, err
+			}
+			if used {
+				routes[i].RemotePath = ""
+			}
+		}
 	}
-	if p.Name == "" {
-		p.Name, changed = filepath.Base(p.Root), true
+	routes, err := chooseRemotes(name, routes, taken)
+	if err != nil {
+		return false, err
 	}
+	changed := p.ID == "" || p.Name == "" || !slices.EqualFunc(p.Routes, routes, func(a, b Route) bool { return a.RemotePath == b.RemotePath })
+	if p.ID == "" {
+		p.ID = uuid.NewString()
+	}
+	p.Name, p.Routes = name, routes
+	return changed, nil
+}
+
+// chooseRemotes gives the cloud routes without a Drive folder one each, all in
+// the same project folder.
+func chooseRemotes(name string, routes []Route, taken func(account, remotePath string) (bool, error)) ([]Route, error) {
+next:
 	for n := 1; ; n++ {
-		folder := remoteFolder(p.Name, n)
-		free := true
-		for _, r := range p.Routes {
-			if r.To == Cloud && r.RemotePath == "" {
-				remote := folder + "/" + r.Path
-				free = free && validRemote(remote) && !p.usesRemote(r.Account, remote) && !taken(r.Account, remote)
+		chosen := slices.Clone(routes)
+		for i, r := range routes {
+			if r.To != Cloud || r.RemotePath != "" {
+				continue
 			}
-		}
-		if !free {
-			continue
-		}
-		for i := range p.Routes {
-			if r := &p.Routes[i]; r.To == Cloud && r.RemotePath == "" {
-				r.RemotePath, changed = folder+"/"+r.Path, true
+			remote := RemoteRoot + "/" + remoteName(name, n) + "/" + r.Path
+			if !validRemote(remote) || usesRemote(routes, r.Account, remote) {
+				continue next
 			}
+			used, err := taken(r.Account, remote)
+			if err != nil {
+				return nil, err
+			}
+			if used {
+				continue next
+			}
+			chosen[i].RemotePath = remote
 		}
-		return changed
+		return chosen, nil
 	}
 }
 
-func (p *Project) usesRemote(account, remotePath string) bool {
-	for _, r := range p.Routes {
-		if r.To == Cloud && r.Account == account && r.RemotePath != "" && overlaps(r.RemotePath, remotePath) {
-			return true
-		}
+// Separate makes a copied project folder a project of its own, with its own
+// Drive folders once Complete has chosen them.
+func (p *Project) Separate() {
+	p.ID = uuid.NewString()
+	p.Routes = slices.Clone(p.Routes)
+	for i := range p.Routes {
+		p.Routes[i].RemotePath = ""
 	}
-	return false
 }
 
-// remoteFolder is the nth choice of Drive folder for a project.
-func remoteFolder(name string, n int) string {
+// Previous is the Drive folder for old versions of r's files, replaced at when.
+func (p *Project) Previous(r Route, when time.Time) string {
+	return strings.Join([]string{RemoteRoot, PreviousFolder, remoteName(p.Name, 1), when.Format("2006-01-02 15.04.05"), r.Path}, "/")
+}
+
+func usesRemote(routes []Route, account, remotePath string) bool {
+	return slices.ContainsFunc(routes, func(r Route) bool {
+		return r.To == Cloud && r.Account == account && r.RemotePath != "" && overlaps(r.RemotePath, remotePath)
+	})
+}
+
+// remoteName is the nth choice of Drive folder name for a project.
+func remoteName(name string, n int) string {
 	name = strings.Map(func(r rune) rune {
 		if r < ' ' || r == '/' || r == '\\' {
 			return '-'
 		}
 		return r
 	}, name)
-	if n > 1 || name == "." || name == ".." {
+	if n > 1 || name == "" || name == "." || name == ".." {
 		name = fmt.Sprintf("%s (%d)", name, n)
 	}
-	return RemoteRoot + "/" + name
+	return name
 }

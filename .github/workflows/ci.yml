@@ -50,5 +50,12 @@ jobs:
       - name: Test
         run: npm run test --if-present
 
+      # Needs a C compiler, which developers' PCs may not have.
+      - name: Race detector
+        working-directory: app
+        env:
+          CGO_ENABLED: 1
+        run: go test -race ./internal/cloud ./internal/syncer
+
       - name: Build
         run: npm run build --if-present

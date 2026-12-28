@@ -3,10 +3,12 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os/exec"
 	"path/filepath"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -232,12 +234,21 @@ func (a *App) StartUpload(account, folder string) error {
 		defer cancel()
 		a.tray.Set(tray.Syncing)
 		a.changed()
-		err := a.cloud.Upload(ctx, account, folder, upload.RemotePath, func(p cloud.Progress) {
+		job := cloud.Copy{
+			Account:    account,
+			Folder:     folder,
+			RemotePath: upload.RemotePath,
+			Previous:   "Split Sink/_previous/_prototype/" + time.Now().Format("2006-01-02 15.04.05"),
+		}
+		inUse, err := a.cloud.Upload(ctx, job, func(p cloud.Progress) {
 			a.mu.Lock()
 			upload.Progress = p
 			a.mu.Unlock()
 			a.changed()
 		})
+		if err == nil && len(inUse) > 0 {
+			err = fmt.Errorf("in use, so not uploaded: %s", strings.Join(inUse, ", "))
+		}
 		a.finish(upload, err)
 	}()
 	return nil

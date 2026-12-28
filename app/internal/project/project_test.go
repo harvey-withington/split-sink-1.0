@@ -7,6 +7,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 )
 
 func writeProject(t *testing.T, content string) string {
@@ -30,7 +31,7 @@ func read(t *testing.T, root string) string {
 	return string(raw)
 }
 
-func free(string, string) bool { return false }
+func free(string, string) (bool, error) { return false, nil }
 
 // The example in the spec, plus keys this app doesn't know.
 const example = `{
@@ -191,11 +192,15 @@ func TestCompleteATemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	taken := func(account, remote string) bool {
-		return account == "work" && remote == "Split Sink/a-b/audio"
+	offline := errors.New("offline")
+	if _, err := p.Complete(func(string, string) (bool, error) { return false, offline }); !errors.Is(err, offline) || p.ID != "" {
+		t.Errorf("half completed while offline: %v %+v", err, p)
 	}
-	if !p.Complete(taken) {
-		t.Error("nothing changed")
+	taken := func(account, remote string) (bool, error) {
+		return account == "work" && remote == "Split Sink/a-b/audio", nil
+	}
+	if changed, err := p.Complete(taken); err != nil || !changed {
+		t.Errorf("complete: %v %v", changed, err)
 	}
 	// Both folders move to the new name, so the project stays together.
 	if p.ID == "" || p.Routes[0].RemotePath != "Split Sink/a-b (2)/assets" || p.Routes[1].RemotePath != "Split Sink/a-b (2)/audio" || p.Routes[2].RemotePath != "" {
@@ -208,15 +213,47 @@ func TestCompleteATemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.ID != p.ID || again.Complete(taken) {
-		t.Error("a completed project was completed again")
+	all := func(string, string) (bool, error) { return true, nil }
+	if changed, err := again.Complete(all); err != nil || changed || again.ID != p.ID {
+		t.Errorf("a completed project was completed again: %v %v", changed, err)
+	}
+}
+
+// A Drive folder written into a template would be shared by every project made
+// from it, and one in a copied project folder by both copies.
+func TestProjectsDontShareDriveFolders(t *testing.T) {
+	const shared = "Split Sink/shared/assets"
+	used := func(_, remote string) (bool, error) { return remote == shared, nil }
+	for _, test := range []struct {
+		taken func(string, string) (bool, error)
+		want  string
+	}{{free, shared}, {used, "Split Sink/mine/assets"}} {
+		p := &Project{Root: `C:\mine`, Routes: []Route{{Path: "assets", To: Cloud, Account: "personal", RemotePath: shared}}}
+		if _, err := p.Complete(test.taken); err != nil || p.Routes[0].RemotePath != test.want {
+			t.Errorf("got %q %v, want %q", p.Routes[0].RemotePath, err, test.want)
+		}
+		id := p.ID
+		p.Separate()
+		if p.ID == id || p.ID == "" || p.Routes[0].RemotePath != "" {
+			t.Errorf("a separated copy kept something: %+v", p)
+		}
+	}
+}
+
+func TestPreviousIsOutsideEveryRoute(t *testing.T) {
+	p := &Project{Name: "../a"}
+	when := time.Date(2026, 12, 28, 9, 5, 7, 0, time.UTC)
+	if got, want := p.Previous(Route{Path: "assets/raw"}, when), "Split Sink/_previous/..-a/2026-12-28 09.05.07/assets/raw"; got != want {
+		t.Errorf("got %q, want %q", got, want)
 	}
 }
 
 func TestProjectNamesThatCollideWithOurFolders(t *testing.T) {
 	for _, name := range []string{PreviousFolder, "_Previous", ".."} {
 		p := &Project{Root: `C:\x`, Name: name, Routes: []Route{{Path: "a", To: Cloud, Account: "personal"}}}
-		p.Complete(free)
+		if _, err := p.Complete(free); err != nil {
+			t.Fatal(err)
+		}
 		if err := checkRoutes(p.Routes); err != nil {
 			t.Errorf("%s: %v", name, err)
 		}
