@@ -1,4 +1,5 @@
 <script lang="ts">
+  import FolderGit from '@lucide/svelte/icons/folder-git-2'
   import FolderPlus from '@lucide/svelte/icons/folder-plus'
   import Pause from '@lucide/svelte/icons/pause'
   import Play from '@lucide/svelte/icons/play'
@@ -20,10 +21,11 @@
     /** The project to bring into view. */
     target: { root: string; at: 'project' | 'version' } | null
     onadded: (root: string) => void
+    onclone: () => void
     onconnect: () => void
   }
 
-  let { state: current, folds, target, onadded, onconnect }: Props = $props()
+  let { state: current, folds, target, onadded, onclone, onconnect }: Props = $props()
 
   let query = $state('')
   let onlyProblems = $state(false)
@@ -65,6 +67,7 @@
         <button onclick={() => attempt(() => app().SetPaused(!current.paused))}>
           {#if current.paused}<Play size={15} />{t('projects.resume')}{:else}<Pause size={15} />{t('projects.pause')}{/if}
         </button>
+        <button onclick={onclone}><FolderGit size={15} />{t('projects.clone')}</button>
         <button class="primary" onclick={pick}><FolderPlus size={15} />{t('projects.add')}</button>
       </div>
     </div>

@@ -284,6 +284,14 @@ func (a *App) MoveFolder(root, path, folder string) error {
 // StopTracking takes a routed folder out of git after its next upload.
 func (a *App) StopTracking(root, path string) { a.syncer.StopTracking(root, path) }
 
+// Download fetches the files this PC lacks from Drive, for one routed folder or,
+// with "", for all of them. It never changes a file that is here.
+func (a *App) Download(root, path string) { a.syncer.Download(root, path) }
+
+// UploadAnyway syncs, and lets a folder's files replace newer ones in Drive.
+// Those are kept with the old versions.
+func (a *App) UploadAnyway(root, path string) { a.syncer.Replace(root, path) }
+
 // Separate makes a copied project folder a project of its own.
 func (a *App) Separate(root string) error {
 	return a.syncer.Edit(a.work, root, func(p *project.Project) error {
@@ -318,16 +326,19 @@ func (a *App) Version(root string) (syncer.Version, error) { return a.syncer.Ver
 type SaveResult struct {
 	NeedsIdentity bool   `json:"needsIdentity"`
 	PushProblem   string `json:"pushProblem"`
+	// DriveUnnamed means the version doesn't say yet where every folder is in
+	// Drive, so another PC couldn't download them.
+	DriveUnnamed bool `json:"driveUnnamed"`
 }
 
 // SaveVersion commits what goes to git, then pushes if there is a remote.
 func (a *App) SaveVersion(root, note string) (SaveResult, error) {
-	saved, err := a.syncer.SaveVersion(a.work, root, note)
+	saved, unnamed, err := a.syncer.SaveVersion(a.work, root, note)
 	switch {
 	case errors.Is(err, gitrepo.ErrNoIdentity):
 		return SaveResult{NeedsIdentity: true}, nil
 	case saved && err != nil:
-		return SaveResult{PushProblem: err.Error()}, nil
+		return SaveResult{PushProblem: err.Error(), DriveUnnamed: unnamed}, nil
 	}
-	return SaveResult{}, err
+	return SaveResult{DriveUnnamed: unnamed}, err
 }

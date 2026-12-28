@@ -1,8 +1,9 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import FolderIcon from '@lucide/svelte/icons/folder'
+  import { untrack } from 'svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-  import { app, errorText, type Folder, type Project, type Subfolder } from '../lib/bridge'
+  import { app, errorText, isBusy, type Folder, type Project, type Subfolder } from '../lib/bridge'
   import { t, tn } from '../lib/i18n'
   import { ancestors, missingFolders, parentOf, pathKey, treeRows, type TreeRow } from '../lib/tree'
   import { showToast } from '../lib/ui.svelte'
@@ -51,6 +52,14 @@
 
   $effect(() => {
     if (active && !children.has('')) void load('')
+  })
+
+  // A download makes folders, and the tree may show them as missing until then.
+  const busy = $derived(isBusy(project.status))
+  let wasBusy = false
+  $effect(() => {
+    if (wasBusy && !busy) untrack(refresh)
+    wasBusy = busy
   })
 
   $effect(() => {
@@ -120,7 +129,8 @@
 
   const goesTo = (folder: Folder) =>
     folder.to === 'cloud' ? t('to.cloud', { account: folder.account }) : t('to.nowhere')
-  const hasStatus = (f: Folder) => f.status === 'syncing' || f.problem !== null || f.inUse.length > 0 || f.tracked > 0
+  const hasStatus = (f: Folder) =>
+    isBusy(f.status) || f.problem !== null || f.tracked > 0 || [f.inUse, f.newer, f.differs].some((files) => files.length > 0)
 </script>
 
 <svelte:window onfocus={refresh} />

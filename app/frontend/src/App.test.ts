@@ -15,6 +15,9 @@ const assets: Folder = {
   status: 'synced',
   progress: { bytes: 0, totalBytes: 0, files: 0, totalFiles: 0 },
   inUse: [],
+  newer: [],
+  differs: [],
+  inDrive: true,
   problem: null,
   tracked: 0,
 }
@@ -92,13 +95,17 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     MakeRepo: done(),
     MoveFolder: done(),
     StopTracking: done(),
+    Download: done(),
+    UploadAnyway: done(),
+    CloneProject: vi.fn(async () => root),
+    CancelClone: done(),
     Separate: done(),
     Sync: done(),
     SyncAll: done(),
     SetPaused: done(),
     Forget: done(),
     Version: vi.fn(async () => ({ gitMissing: false, repo: true, remote: false, changes: [] })),
-    SaveVersion: vi.fn(async () => ({ needsIdentity: false, pushProblem: '' })),
+    SaveVersion: vi.fn(async () => ({ needsIdentity: false, pushProblem: '', driveUnnamed: false })),
     ...overrides,
   }
   window.go = { main: { App: bindings } }
@@ -285,10 +292,64 @@ test('a missing folder can be found again', async () => {
   await waitFor(() => expect(bindings.Sync).toHaveBeenCalledWith(root))
 })
 
+test('after a clone, missing folders can be downloaded', async () => {
+  const here = { ...assets, status: 'idle' as const }
+  const audio: Folder = { ...here, path: 'audio', account: 'work' }
+  const cache: Folder = { ...here, path: 'temp', to: 'nowhere', account: '', inDrive: false }
+  const cloned: Project = { ...video, status: 'idle', folders: [here, audio, cache] }
+  let made = false
+  const bindings = start(
+    { ...base, projects: [] },
+    {
+      PickFolder: vi.fn(async () => 'D:\\'),
+      Subfolders: vi.fn(async () => (made ? [{ path: 'audio', name: 'audio', hasFolders: false }] : [])),
+    },
+  )
+  await userEvent.click(await button('Open from Git…'))
+  expect(await button('Clone')).toBeDisabled()
+  await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
+  await userEvent.click(await button('Choose…'))
+  emit({ ...base, projects: [cloned] })
+  await userEvent.click(await button('Clone'))
+  expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')
+
+  expect(await screen.findByText(/uses the account work/)).toBeVisible()
+  expect(await screen.findByText(/nothing to download/)).toBeVisible()
+  await userEvent.click((await screen.findAllByRole('button', { name: 'Download from Drive' }))[1])
+  expect(bindings.Download).toHaveBeenCalledWith(root, 'audio')
+  await userEvent.click(await button('Download missing files'))
+  expect(bindings.Download).toHaveBeenLastCalledWith(root, '')
+
+  emit({ ...base, projects: [{ ...cloned, status: 'downloading', folders: [{ ...audio, status: 'downloading' }] }] })
+  await tick()
+  expect(screen.getByRole('progressbar', { name: 'Downloading audio' })).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Find the folder…' })).toBeNull()
+  expect(await button('Download missing files')).toBeDisabled()
+  made = true
+  emit({ ...base, projects: [{ ...cloned, status: 'downloaded', folders: [{ ...audio, status: 'downloaded', differs: ['a.wav'] }] }] })
+  expect(await screen.findByRole('treeitem', { name: 'audio' })).toHaveTextContent('1 file here isn\'t the same as in Drive')
+})
+
+test('newer files in Drive are only replaced after asking', async () => {
+  const older: Folder = { ...assets, status: 'failed', newer: ['a.mov'], problem: { code: 'newerInDrive', detail: '' } }
+  const bindings = start({ ...base, projects: [{ ...video, folders: [older] }], request: request('project', root) })
+  await userEvent.click(await button('Upload the ones here…'))
+  const dialog = within(await screen.findByRole('dialog'))
+  expect(bindings.UploadAnyway).not.toHaveBeenCalled()
+  await userEvent.click(dialog.getByRole('button', { name: 'Upload the ones here' }))
+  expect(bindings.UploadAnyway).toHaveBeenCalledWith(root, 'assets')
+})
+
+test('nothing can be downloaded of a project that was never uploaded', async () => {
+  start({ ...base, projects: [{ ...video, folders: [{ ...assets, inDrive: false }] }], request: request('project', root) })
+  expect(await button('Download missing files')).toBeDisabled()
+  expect(screen.getByText(/has been uploaded to Drive yet/)).toBeVisible()
+})
+
 test('saving a version asks for a name once, and says when only the push failed', async () => {
   const results = [
-    { needsIdentity: true, pushProblem: '' },
-    { needsIdentity: false, pushProblem: 'no network' },
+    { needsIdentity: true, pushProblem: '', driveUnnamed: false },
+    { needsIdentity: false, pushProblem: 'no network', driveUnnamed: false },
   ]
   const bindings = start(
     { ...base, request: request('saveVersion', root) },

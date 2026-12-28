@@ -53,6 +53,7 @@
       needsIdentity = result.needsIdentity
       if (needsIdentity) return
       note = ''
+      if (result.driveUnnamed) showToast(t('version.driveUnnamed'), 'error')
       if (result.pushProblem) showToast(t('version.pushFailed', { detail: result.pushProblem }), 'error')
       else showToast(t(version?.remote ? 'version.savedAndPushed' : 'version.saved'))
     })

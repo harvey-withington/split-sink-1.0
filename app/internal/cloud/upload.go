@@ -22,8 +22,12 @@ import (
 // progressEvery is how often an upload reports.
 const progressEvery = 250 * time.Millisecond
 
-// Progress is how far an upload has got. The totals grow while rclone is
-// still finding files. Files already in the cloud aren't counted.
+// partialSuffix ends the name of a file that is still being downloaded. One is
+// left behind if the PC loses power, and must not be uploaded.
+const partialSuffix = ".ss-partial"
+
+// Progress is how far an upload or download has got. The totals grow while
+// rclone is still finding files. Files that are there already aren't counted.
 type Progress struct {
 	Bytes      int64 `json:"bytes"`
 	TotalBytes int64 `json:"totalBytes"`
@@ -31,7 +35,7 @@ type Progress struct {
 	TotalFiles int64 `json:"totalFiles"`
 }
 
-// Copy is a folder to upload.
+// Copy is a folder to upload or download.
 type Copy struct {
 	Account string
 	// Folder is on this PC.
@@ -41,18 +45,29 @@ type Copy struct {
 	// Previous is the Drive folder that receives the old versions of changed
 	// files. It should be a new one for each upload.
 	Previous string
+	// Replace uploads files that are older than the ones in Drive as well.
+	Replace bool
+}
+
+// Left is the files an upload left alone, by their path in the folder.
+type Left struct {
+	// InUse are open in another program, and are for next time.
+	InUse []string
+	// Newer are newer in Drive than here, and differ: most likely another PC
+	// uploaded them.
+	Newer []string
 }
 
 // Upload copies new and changed files to an account's Drive. It never deletes
-// anything there: the old version of a changed file moves to Previous. Files
-// that are in use are left for next time and returned; they aren't an error.
-func (c *Cloud) Upload(ctx context.Context, job Copy, report func(Progress)) (inUse []string, err error) {
+// anything there: the old version of a changed file moves to Previous. Leaving
+// a file alone isn't an error.
+func (c *Cloud) Upload(ctx context.Context, job Copy, report func(Progress)) (Left, error) {
 	remote, err := c.remote(job.Account)
 	if err != nil {
-		return nil, err
+		return Left{}, err
 	}
-	inUse, err = copyDir(ctx, job.Folder, remote+":"+job.RemotePath, remote+":"+job.Previous, report)
-	return inUse, signInError(err)
+	left, err := copyDir(ctx, job.Folder, remote+":"+job.RemotePath, remote+":"+job.Previous, job.Replace, report)
+	return left, signInError(err)
 }
 
 // Exists reports whether an account's Drive has something at remotePath that
@@ -107,41 +122,56 @@ func exists(ctx context.Context, path string) (bool, error) {
 	return err == nil, err
 }
 
-var uploads atomic.Int64
+var copies atomic.Int64
 
 // copyDir copies the folder dir to any rclone destination. previous must be on
 // the same remote as dst.
-func copyDir(ctx context.Context, dir, dst, previous string, report func(Progress)) ([]string, error) {
+func copyDir(ctx context.Context, dir, dst, previous string, replace bool, report func(Progress)) (Left, error) {
 	info, err := os.Stat(dir)
 	if err != nil {
-		return nil, err
+		return Left{}, err
 	}
 	if !info.IsDir() {
-		return nil, errors.New(dir + " isn't a folder")
+		return Left{}, errors.New(dir + " isn't a folder")
 	}
 	// rclone moves the old version away before it opens the new one, so a file
 	// it can't open would vanish from its usual place in the cloud.
 	inUse, err := findInUse(ctx, dir)
 	if err != nil {
-		return nil, err
+		return Left{}, err
 	}
 	ctx, err = without(ctx, inUse)
 	if err != nil {
-		return nil, err
+		return Left{}, err
 	}
-	late, err := copyFiles(ctx, dir, dst, previous, report)
-	return append(inUse, late...), err
+	left, err := copyFiles(ctx, dir, dst, previous, replace, report)
+	left.InUse = append(inUse, left.InUse...)
+	return left, err
 }
 
-// copyFiles does the copying, and returns the files that came into use since
-// the check for that.
-func copyFiles(ctx context.Context, dir, dst, previous string, report func(Progress)) ([]string, error) {
+// copyFiles does the copying. Of the files in use, it returns those that came
+// into use since the check for that.
+func copyFiles(ctx context.Context, dir, dst, previous string, replace bool, report func(Progress)) (left Left, err error) {
 	ctx, options := fs.AddConfig(ctx)
 	options.BackupDir = previous
+	options.UpdateOlder = !replace
+	var newer collected
+	ctx = onSkipped(ctx, func(ctx context.Context, here, there fs.Object) {
+		if there.ModTime(ctx).After(here.ModTime(ctx)) && differ(ctx, here, there) {
+			newer.add(here.Remote())
+		}
+	})
+	left.InUse, err = transfer(ctx, dir, dst, report)
+	left.Newer = newer.sorted()
+	return left, err
+}
 
-	// Each upload has its own counters, or they would add up across uploads.
-	ctx = accounting.WithStatsGroup(ctx, fmt.Sprintf("upload-%d", uploads.Add(1)))
-	from, err := fs.NewFs(ctx, dir)
+// transfer runs rclone's copy as ctx has configured it, and returns the files
+// that it couldn't read because they are in use.
+func transfer(ctx context.Context, src, dst string, report func(Progress)) ([]string, error) {
+	// Each copy has its own counters, or they would add up.
+	ctx = accounting.WithStatsGroup(ctx, fmt.Sprintf("copy-%d", copies.Add(1)))
+	from, err := fs.NewFs(ctx, src)
 	if err != nil {
 		return nil, err
 	}

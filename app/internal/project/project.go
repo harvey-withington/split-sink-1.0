@@ -192,9 +192,10 @@ func (p *Project) Rel(folder string) (string, error) {
 // Complete fills in what a template may leave out: the id, the name, and each
 // cloud route's Drive folder. taken reports whether a Drive folder is already
 // there; if so, this project gets a new name for its own. That goes for folders
-// named in a template too, or every project made from it would share them. It
-// reports whether anything changed, and doesn't save.
-func (p *Project) Complete(taken func(account, remotePath string) (bool, error)) (bool, error) {
+// named in a template too, or every project made from it would share them. A
+// route that skip, if set, picks out is left without one. It reports whether
+// anything changed, and doesn't save.
+func (p *Project) Complete(taken func(account, remotePath string) (bool, error), skip func(Route) bool) (bool, error) {
 	name, routes := p.Name, slices.Clone(p.Routes)
 	if name == "" {
 		name = filepath.Base(p.Root)
@@ -213,7 +214,7 @@ func (p *Project) Complete(taken func(account, remotePath string) (bool, error))
 			}
 		}
 	}
-	routes, err := chooseRemotes(name, routes, taken)
+	routes, err := chooseRemotes(name, routes, taken, skip)
 	if err != nil {
 		return false, err
 	}
@@ -227,12 +228,12 @@ func (p *Project) Complete(taken func(account, remotePath string) (bool, error))
 
 // chooseRemotes gives the cloud routes without a Drive folder one each, all in
 // the same project folder.
-func chooseRemotes(name string, routes []Route, taken func(account, remotePath string) (bool, error)) ([]Route, error) {
+func chooseRemotes(name string, routes []Route, taken func(account, remotePath string) (bool, error), skip func(Route) bool) ([]Route, error) {
 next:
 	for n := 1; ; n++ {
 		chosen := slices.Clone(routes)
 		for i, r := range routes {
-			if r.To != Cloud || r.RemotePath != "" {
+			if r.To != Cloud || r.RemotePath != "" || skip != nil && skip(r) {
 				continue
 			}
 			remote := RemoteRoot + "/" + remoteName(name, n) + "/" + r.Path

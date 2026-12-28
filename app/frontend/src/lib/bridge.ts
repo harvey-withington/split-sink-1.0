@@ -10,7 +10,7 @@ export interface Progress {
 }
 
 export type Destination = 'cloud' | 'git' | 'nowhere'
-export type Status = 'idle' | 'queued' | 'syncing' | 'synced' | 'willRetry' | 'failed'
+export type Status = 'idle' | 'queued' | 'syncing' | 'synced' | 'willRetry' | 'failed' | 'downloading' | 'downloaded'
 export type ProblemCode =
   | 'projectMissing'
   | 'newerVersion'
@@ -21,6 +21,9 @@ export type ProblemCode =
   | 'offline'
   | 'ignoreBlock'
   | 'pushBehind'
+  | 'newerInDrive'
+  | 'notInDrive'
+  | 'noDriveFolder'
   | 'other'
 
 export interface Problem {
@@ -35,6 +38,12 @@ export interface Folder {
   status: Status
   progress: Progress
   inUse: string[]
+  /** Not uploaded, as Drive has newer ones. */
+  newer: string[]
+  /** Left alone by a download, as Drive has other versions. */
+  differs: string[]
+  /** The project file says where it is in Drive. */
+  inDrive: boolean
   problem: Problem | null
   tracked: number
 }
@@ -128,7 +137,11 @@ export interface Version {
 export interface SaveResult {
   needsIdentity: boolean
   pushProblem: string
+  driveUnnamed: boolean
 }
+
+/** Files are on their way, one way or the other. */
+export const isBusy = (status: Status) => status === 'syncing' || status === 'downloading'
 
 /** The bound Go methods. Each rejects with the Go error text. */
 export interface AppBindings {
@@ -149,6 +162,10 @@ export interface AppBindings {
   MakeRepo(root: string): Promise<void>
   MoveFolder(root: string, path: string, folder: string): Promise<void>
   StopTracking(root: string, path: string): Promise<void>
+  Download(root: string, path: string): Promise<void>
+  UploadAnyway(root: string, path: string): Promise<void>
+  CloneProject(address: string, parent: string): Promise<string>
+  CancelClone(): Promise<void>
   Separate(root: string): Promise<void>
   Sync(root: string): Promise<void>
   SyncAll(): Promise<void>

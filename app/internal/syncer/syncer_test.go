@@ -42,13 +42,28 @@ type fakeCloud struct {
 	jobs    []cloud.Copy
 	exists  func() // called by Exists
 	// upload plays the nth upload, counted from 1; nil means it works.
-	upload func(ctx context.Context, n int, job cloud.Copy) ([]string, error)
+	upload func(ctx context.Context, n int, job cloud.Copy) (cloud.Left, error)
+	// download does the same for downloads.
+	downloads []cloud.Copy
+	download  func(ctx context.Context, n int, job cloud.Copy) ([]string, error)
 }
 
-func (f *fakeCloud) Upload(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) ([]string, error) {
+func (f *fakeCloud) Upload(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) (cloud.Left, error) {
 	f.mu.Lock()
 	f.jobs = append(f.jobs, job)
 	n, play := len(f.jobs), f.upload
+	f.mu.Unlock()
+	report(cloud.Progress{Files: 1, TotalFiles: 1})
+	if play == nil {
+		return cloud.Left{}, nil
+	}
+	return play(ctx, n, job)
+}
+
+func (f *fakeCloud) Download(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) ([]string, error) {
+	f.mu.Lock()
+	f.downloads = append(f.downloads, job)
+	n, play := len(f.downloads), f.download
 	f.mu.Unlock()
 	report(cloud.Progress{Files: 1, TotalFiles: 1})
 	if play == nil {
@@ -152,7 +167,9 @@ func (s *Syncer) wait(t *testing.T, root string, ready func(Project) bool) Proje
 	return last
 }
 
-func settled(p Project) bool { return p.Status != Queued && p.Status != Syncing && p.Status != Idle }
+func settled(p Project) bool {
+	return p.Status != Queued && p.Status != Syncing && p.Status != Downloading && p.Status != Idle
+}
 
 func (s *Syncer) syncNow(t *testing.T, root string) Project {
 	t.Helper()
@@ -274,14 +291,14 @@ func TestCopiedAndMovedProjects(t *testing.T) {
 
 func TestOneFoldersTroubleDoesntStopTheOthers(t *testing.T) {
 	t.Parallel()
-	f := &fakeCloud{upload: func(_ context.Context, _ int, job cloud.Copy) ([]string, error) {
+	f := &fakeCloud{upload: func(_ context.Context, _ int, job cloud.Copy) (cloud.Left, error) {
 		switch job.Account {
 		case "expired":
-			return nil, cloud.ErrSignInAgain
+			return cloud.Left{}, cloud.ErrSignInAgain
 		case "busy":
-			return []string{"clip.bin"}, nil
+			return cloud.Left{InUse: []string{"clip.bin"}}, nil
 		}
-		return nil, nil
+		return cloud.Left{}, nil
 	}}
 	s := start(t, f)
 	root := newProject(t, map[string]string{"a": "expired", "b": "busy", "c": "personal", "d": "personal"})
@@ -322,11 +339,11 @@ func TestNetworkTroubleIsRepeated(t *testing.T) {
 		"not network": {9, os.ErrPermission, 1, Failed},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := &fakeCloud{upload: func(_ context.Context, n int, _ cloud.Copy) ([]string, error) {
+			f := &fakeCloud{upload: func(_ context.Context, n int, _ cloud.Copy) (cloud.Left, error) {
 				if n <= test.failures {
-					return nil, test.err
+					return cloud.Left{}, test.err
 				}
-				return nil, nil
+				return cloud.Left{}, nil
 			}}
 			s := start(t, f)
 			root := newProject(t, map[string]string{"assets": "personal"})
@@ -349,13 +366,13 @@ func TestNetworkTroubleIsRepeated(t *testing.T) {
 func TestQueueAndPause(t *testing.T) {
 	t.Parallel()
 	started, release := make(chan string, 10), make(chan struct{})
-	f := &fakeCloud{upload: func(ctx context.Context, _ int, job cloud.Copy) ([]string, error) {
+	f := &fakeCloud{upload: func(ctx context.Context, _ int, job cloud.Copy) (cloud.Left, error) {
 		started <- job.Account
 		select {
 		case <-release:
-			return nil, nil
+			return cloud.Left{}, nil
 		case <-ctx.Done():
-			return nil, ctx.Err()
+			return cloud.Left{}, ctx.Err()
 		}
 	}}
 	s := start(t, f)
@@ -404,11 +421,11 @@ func TestQueueAndPause(t *testing.T) {
 func TestGitDuringSync(t *testing.T) {
 	t.Parallel()
 	var broken bool
-	f := &fakeCloud{upload: func(context.Context, int, cloud.Copy) ([]string, error) {
+	f := &fakeCloud{upload: func(context.Context, int, cloud.Copy) (cloud.Left, error) {
 		if broken {
-			return []string{"clip.bin"}, nil
+			return cloud.Left{InUse: []string{"clip.bin"}}, nil
 		}
-		return nil, nil
+		return cloud.Left{}, nil
 	}}
 	s := start(t, f)
 	root := newProject(t, map[string]string{"assets": "personal"})
@@ -554,7 +571,7 @@ func TestEditAndSaveVersion(t *testing.T) {
 	if err != nil || !v.Repo || v.Remote || len(v.Changes) != 3 {
 		t.Errorf("changes: %+v %v", v, err)
 	}
-	if saved, err := s.SaveVersion(t.Context(), root, "first"); err != nil || !saved {
+	if saved, _, err := s.SaveVersion(t.Context(), root, "first"); err != nil || !saved {
 		t.Errorf("save: %v %v", saved, err)
 	}
 	if got := git(t, root, "ls-files"); got != ".gitignore\n.split-sink/project.json\nnotes.txt" {

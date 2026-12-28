@@ -7,6 +7,7 @@
   import { app, onFolderDrop, onState, type AppState, type Request } from './lib/bridge'
   import { pathKey } from './lib/tree'
   import { attempt, showToast } from './lib/ui.svelte'
+  import CloneView from './views/CloneView.svelte'
   import NoticeView from './views/NoticeView.svelte'
   import ProjectsView from './views/ProjectsView.svelte'
   import SettingsDialog, { type SettingsTab } from './views/SettingsDialog.svelte'
@@ -14,6 +15,7 @@
 
   type View =
     | { name: 'projects'; target: { root: string; at: 'project' | 'version' } | null }
+    | { name: 'clone' }
     | { name: 'syncTo'; folder: string }
     | { name: 'notice'; request: Request }
 
@@ -87,6 +89,8 @@
         {#key view.folder}
           <SyncToView state={current} folder={view.folder} ondone={openProject} oncancel={openProjects} />
         {/key}
+      {:else if view.name === 'clone'}
+        <CloneView ondone={openProject} oncancel={openProjects} />
       {:else if view.name === 'notice'}
         <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
       {:else}
@@ -95,6 +99,7 @@
           {folds}
           target={view.target}
           onadded={openProject}
+          onclone={() => (view = { name: 'clone' })}
           onconnect={() => (settings = 'accounts')}
         />
       {/if}

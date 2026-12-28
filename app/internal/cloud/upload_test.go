@@ -18,11 +18,14 @@ import (
 func upload(t *testing.T, src, dst, previous string) ([]string, Progress) {
 	t.Helper()
 	var last Progress
-	inUse, err := copyDir(t.Context(), src, dst, previous, func(p Progress) { last = p })
+	left, err := copyDir(t.Context(), src, dst, previous, false, func(p Progress) { last = p })
 	if err != nil {
 		t.Fatal(err)
 	}
-	return inUse, last
+	if len(left.Newer) > 0 {
+		t.Errorf("thought to be newer there: %q", left.Newer)
+	}
+	return left.InUse, last
 }
 
 func content(t *testing.T, path string) string {
@@ -137,9 +140,9 @@ func TestFileLockedDuringUpload(t *testing.T) {
 	write(t, filepath.Join(src, "a.txt"), []byte("a"))
 	write(t, filepath.Join(src, "b.txt"), []byte("b"))
 	lock(t, filepath.Join(src, "a.txt"))
-	inUse, err := copyFiles(t.Context(), src, dst, t.TempDir(), func(Progress) {})
-	if err != nil || !slices.Equal(inUse, []string{"a.txt"}) {
-		t.Errorf("got %q %v", inUse, err)
+	left, err := copyFiles(t.Context(), src, dst, t.TempDir(), false, func(Progress) {})
+	if err != nil || !slices.Equal(left.InUse, []string{"a.txt"}) {
+		t.Errorf("got %q %v", left.InUse, err)
 	}
 	if got := content(t, filepath.Join(dst, "b.txt")); got != "b" {
 		t.Errorf("the other file: %q", got)
@@ -148,13 +151,13 @@ func TestFileLockedDuringUpload(t *testing.T) {
 
 func TestMissingFolderAndCancel(t *testing.T) {
 	src, dst := t.TempDir(), t.TempDir()
-	if _, err := copyDir(t.Context(), filepath.Join(src, "gone"), dst, t.TempDir(), func(Progress) {}); !errors.Is(err, os.ErrNotExist) {
+	if _, err := copyDir(t.Context(), filepath.Join(src, "gone"), dst, t.TempDir(), false, func(Progress) {}); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("missing folder: %v", err)
 	}
 	write(t, filepath.Join(src, "a.txt"), []byte("a"))
 	ctx, cancel := context.WithDeadline(t.Context(), time.Now())
 	defer cancel()
-	if _, err := copyDir(ctx, src, dst, t.TempDir(), func(Progress) {}); !errors.Is(err, context.DeadlineExceeded) {
+	if _, err := copyDir(ctx, src, dst, t.TempDir(), false, func(Progress) {}); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("cancelled: %v", err)
 	}
 }

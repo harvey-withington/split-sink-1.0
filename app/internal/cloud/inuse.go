@@ -46,12 +46,12 @@ func findInUse(ctx context.Context, dir string) ([]string, error) {
 
 var escapeGlob = strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`, `]`, `\]`, `{`, `\{`, `}`, `\}`)
 
-// without makes rclone leave out files.
+// without makes rclone leave out files, and what an interrupted download left.
 func without(ctx context.Context, files []string) (context.Context, error) {
-	if len(files) == 0 {
-		return ctx, nil
-	}
 	ctx, rules := filter.AddConfig(ctx)
+	if err := rules.Add(false, "*"+partialSuffix); err != nil {
+		return nil, err
+	}
 	for _, name := range files {
 		if err := rules.Add(false, "/"+escapeGlob.Replace(name)); err != nil {
 			return nil, err

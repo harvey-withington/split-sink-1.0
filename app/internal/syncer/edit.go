@@ -4,10 +4,14 @@ import (
 	"context"
 	"errors"
 	"slices"
+	"time"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 )
+
+// namePatience is how long saving a version waits for Drive.
+const namePatience = 20 * time.Second
 
 // Add makes the project at root one that this PC knows.
 func (s *Syncer) Add(root string) error {
@@ -101,6 +105,7 @@ func (s *Syncer) showFolders(p *project.Project) {
 			})
 			if old >= 0 {
 				folders[i] = state.Folders[old]
+				folders[i].InDrive = f.InDrive
 			}
 		}
 		state.Folders = folders
@@ -160,12 +165,41 @@ func (s *Syncer) Version(ctx context.Context, root string) (Version, error) {
 
 // SaveVersion commits everything that goes to git, then pushes if there is
 // somewhere to push to. If only the push failed, saved is still true.
-func (s *Syncer) SaveVersion(ctx context.Context, root, note string) (saved bool, err error) {
+//
+// unnamed means that Drive couldn't be asked, so the version doesn't say where
+// some folders are, and another PC couldn't download them.
+func (s *Syncer) SaveVersion(ctx context.Context, root, note string) (saved, unnamed bool, err error) {
+	unnamed = !s.nameFolders(ctx, root)
 	repo, err := s.commit(ctx, root, note)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
-	return true, push(ctx, repo)
+	return true, unnamed, push(ctx, repo)
+}
+
+// nameFolders gives the cloud folders that have never been synced their place
+// in Drive, for the project file to go into a version with. It reports whether
+// they all have one.
+func (s *Syncer) nameFolders(ctx context.Context, root string) bool {
+	p, err := project.Load(root)
+	if err != nil || p.ReadOnly || !slices.ContainsFunc(p.Routes, func(r project.Route) bool { return unnamed(p, r) }) {
+		return true // or commit has something to say about it
+	}
+	ctx, cancel := context.WithTimeout(ctx, namePatience)
+	defer cancel()
+	if p, err = s.prepare(ctx, root); err != nil {
+		return false
+	}
+	for _, r := range p.Routes {
+		s.updateFolder(root, r.Path, func(f *Folder) { f.InDrive = r.RemotePath != "" })
+	}
+	return true
+}
+
+// unnamed reports whether a cloud folder has yet to get its place in Drive. One
+// that isn't on this PC doesn't: another PC may have given it one.
+func unnamed(p *project.Project, r project.Route) bool {
+	return r.To == project.Cloud && r.RemotePath == "" && !missing(folderOf(p.Root, r))
 }
 
 func (s *Syncer) commit(ctx context.Context, root, note string) (*gitrepo.Repo, error) {

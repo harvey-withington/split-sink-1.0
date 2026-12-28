@@ -26,7 +26,7 @@ func (a *App) handle(in launch.Intent) {
 		a.ask(RequestSyncTo, in.Path, "")
 	case launch.ActionAddProject:
 		a.makeProject(in.Path)
-	case launch.ActionSendTo, launch.ActionSyncNow, launch.ActionOpenProject, launch.ActionSaveVersion:
+	case launch.ActionSendTo, launch.ActionSyncNow, launch.ActionDownload, launch.ActionOpenProject, launch.ActionSaveVersion:
 		if root, ok := a.projectOf(in); ok {
 			a.handleIn(root, in)
 		}
@@ -65,10 +65,11 @@ func (a *App) handleIn(root string, in launch.Intent) {
 	case launch.ActionSaveVersion:
 		a.ask(RequestSaveVersion, root, "")
 	case launch.ActionSyncNow:
-		a.mu.Lock()
-		a.announce[root] = true
-		a.mu.Unlock()
+		a.announceNext(announced{root: root})
 		a.syncer.Sync(root)
+	case launch.ActionDownload:
+		a.announceNext(announced{root: root, download: true})
+		a.syncer.Download(root, "")
 	case launch.ActionSendTo:
 		message, err := a.sendTo(root, in.Path, in.Dest)
 		if err != nil {
@@ -120,23 +121,57 @@ func (a *App) makeProject(folder string) {
 	}
 }
 
-// finished tells of a sync that was started from Explorer.
-func (a *App) finished(p syncer.Project) {
+// announced is a sync or a download that was started from Explorer.
+type announced struct {
+	root     string
+	download bool
+}
+
+func (a *App) announceNext(what announced) {
 	a.mu.Lock()
-	asked := a.announce[p.Root]
-	delete(a.announce, p.Root)
+	defer a.mu.Unlock()
+	a.announce[what] = true
+}
+
+// finished tells of a sync or download that was started from Explorer.
+func (a *App) finished(p syncer.Project, download bool) {
+	what := announced{root: p.Root, download: download}
+	a.mu.Lock()
+	asked := a.announce[what]
+	delete(a.announce, what)
 	a.mu.Unlock()
 	if !asked {
 		return
 	}
-	switch p.Status {
-	case syncer.Failed:
+	switch {
+	case download:
+		a.notify(p.Name, downloadMessage(p), p.Status == syncer.Failed)
+	case p.Status == syncer.Failed:
 		a.notify(p.Name, "Couldn't sync everything. Open Split Sink to see why.", true)
-	case syncer.WillRetry:
+	case p.Status == syncer.WillRetry:
 		a.notify(p.Name, "Synced, except for files that are in use. They are tried again next time.", false)
 	default:
 		a.notify(p.Name, "Up to date.", false)
 	}
+}
+
+func downloadMessage(p syncer.Project) string {
+	differ, files := 0, int64(0)
+	for _, f := range p.Folders {
+		differ += len(f.Differs)
+		if f.Status == syncer.Downloaded {
+			files += f.Progress.Files
+		}
+	}
+	switch {
+	case p.Status == syncer.Failed:
+		return "Couldn't download everything. Open Split Sink to see why."
+	case differ > 0:
+		return fmt.Sprintf("Files downloaded: %d. Files left as they are, though Drive has other versions: %d.", files, differ)
+	case files == 0:
+		return "Nothing was missing."
+	}
+	return fmt.Sprintf("Files downloaded: %d.", files)
 }
 
 func (a *App) notify(title, text string, problem bool) {

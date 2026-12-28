@@ -22,6 +22,9 @@ const (
 	Synced    Status = "synced"
 	WillRetry Status = "willRetry" // some files were in use
 	Failed    Status = "failed"
+
+	Downloading Status = "downloading"
+	Downloaded  Status = "downloaded"
 )
 
 // Code says what kind of problem there is, for the UI to put into words.
@@ -37,6 +40,9 @@ const (
 	Offline        Code = "offline"
 	IgnoreBlock    Code = "ignoreBlock"
 	PushBehind     Code = "pushBehind"
+	NewerInDrive   Code = "newerInDrive"  // Folder.Newer says which files
+	NotInDrive     Code = "notInDrive"    // Detail is the account
+	NoDriveFolder  Code = "noDriveFolder" // the project file doesn't name it yet
 	Other          Code = "other"
 )
 
@@ -54,7 +60,14 @@ type Folder struct {
 	Status   Status              `json:"status"`
 	Progress cloud.Progress      `json:"progress"`
 	InUse    []string            `json:"inUse"`
-	Problem  *Problem            `json:"problem"`
+	// Newer are the files that weren't uploaded, as Drive has newer ones.
+	Newer []string `json:"newer"`
+	// Differs are the files that a download left alone, as they aren't the
+	// same as the ones in Drive.
+	Differs []string `json:"differs"`
+	// InDrive is whether the project file says where it is in Drive.
+	InDrive bool     `json:"inDrive"`
+	Problem *Problem `json:"problem"`
 	// Tracked is how many of its files are still in git.
 	Tracked int `json:"tracked"`
 }
@@ -68,6 +81,9 @@ type Project struct {
 	Folders  []Folder  `json:"folders"`
 	Problems []Problem `json:"problems"` // those of no one folder
 }
+
+// errNoDriveFolder means the project file doesn't name a folder's Drive folder.
+var errNoDriveFolder = errors.New("the project doesn't say where this folder is in Drive")
 
 // errCopied means two folders on this PC hold the same project.
 type errCopied struct{ other string }
@@ -93,6 +109,8 @@ func problemOf(err error) *Problem {
 		code = IgnoreBlock
 	case errors.Is(err, gitrepo.ErrBehind):
 		code = PushBehind
+	case errors.Is(err, errNoDriveFolder):
+		code = NoDriveFolder
 	case errors.As(err, &network) && !errors.Is(err, context.Canceled):
 		code = Offline
 	}

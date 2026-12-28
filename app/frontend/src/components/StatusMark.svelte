@@ -15,6 +15,8 @@
     synced: '✓',
     willRetry: '↻',
     failed: '!',
+    downloading: '↓',
+    downloaded: '✓',
   }
 </script>
 
@@ -34,7 +36,8 @@
     text-align: center;
   }
 
-  .syncing {
+  .syncing,
+  .downloading {
     color: var(--accent-light);
   }
 

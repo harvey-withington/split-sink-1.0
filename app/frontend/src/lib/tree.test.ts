@@ -8,7 +8,7 @@ const routed = (path: string): Folder => ({
   account: '',
   status: 'idle',
   progress: { bytes: 0, totalBytes: 0, files: 0, totalFiles: 0 },
-  inUse: [],
+  inUse: [], newer: [], differs: [], inDrive: false,
   problem: null,
   tracked: 0,
 })

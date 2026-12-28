@@ -1,8 +1,9 @@
 <script lang="ts">
-  import { app, type Folder } from '../lib/bridge'
+  import { app, isBusy, type Folder } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { attempt, confirmAction } from '../lib/ui.svelte'
+  import FileList from './FileList.svelte'
   import ProblemText from './ProblemText.svelte'
 
   // What is going on with a folder that has a destination: nothing, mostly.
@@ -16,7 +17,11 @@
   let { root, folder, missing = false }: Props = $props()
 
   const progress = $derived(folder.progress)
-  const problem = $derived(folder.problem ?? (missing ? { code: 'folderMissing' as const, detail: '' } : null))
+  /** Seen to be missing, unless a download is seeing to that. */
+  const gone = $derived(missing && !['queued', 'syncing', 'downloading', 'downloaded'].includes(folder.status))
+  // One that goes nowhere has only ever been on the PC that made it.
+  const notHere = $derived(gone && folder.to === 'nowhere')
+  const problem = $derived(folder.problem ?? (gone && !notHere ? { code: 'folderMissing' as const, detail: '' } : null))
 
   const find = () =>
     attempt(async () => {
@@ -25,6 +30,18 @@
       await app().MoveFolder(root, folder.path, found)
       await app().Sync(root)
     })
+
+  const download = () => attempt(() => app().Download(root, folder.path))
+
+  async function uploadAnyway(): Promise<void> {
+    const yes = await confirmAction({
+      title: t('folder.uploadAnywayTitle', { path: folder.path }),
+      message: t('folder.uploadAnywayMessage'),
+      confirmLabel: t('folder.uploadAnyway'),
+      danger: true,
+    })
+    if (yes) await attempt(() => app().UploadAnyway(root, folder.path))
+  }
 
   async function stopTracking(): Promise<void> {
     const yes = await confirmAction({
@@ -37,9 +54,9 @@
   }
 </script>
 
-{#if folder.status === 'syncing'}
+{#if isBusy(folder.status)}
   <progress
-    aria-label={t('folder.progressLabel', { path: folder.path })}
+    aria-label={t(folder.status === 'syncing' ? 'folder.progressLabel' : 'folder.downloadLabel', { path: folder.path })}
     value={progress.totalBytes ? progress.bytes / progress.totalBytes : undefined}
   ></progress>
   <p class="muted">
@@ -56,16 +73,30 @@
 
 {#if problem}
   <ProblemText {problem} />
-  {#if problem.code === 'folderMissing'}<button onclick={find}>{t('folder.find')}</button>{/if}
+{/if}
+{#if notHere}<p class="muted">{t('folder.notHere')}</p>{/if}
+
+{#if notHere || problem?.code === 'folderMissing'}
+  <div class="row">
+    {#if folder.to === 'cloud'}
+      <button disabled={!folder.inDrive} onclick={download}>{t('folder.download')}</button>
+    {/if}
+    <button onclick={find}>{t('folder.find')}</button>
+  </div>
+  {#if folder.to === 'cloud' && !folder.inDrive}<p class="muted">{t('problem.noDriveFolder')}</p>{/if}
+{/if}
+
+{#if folder.newer.length > 0}
+  <FileList title={tn('folder.newer', folder.newer.length)} files={folder.newer} />
+  <button onclick={uploadAnyway}>{t('folder.uploadAnywayEllipsis')}</button>
 {/if}
 
 {#if folder.inUse.length > 0}
-  <details>
-    <summary>{tn('folder.inUse', folder.inUse.length)}</summary>
-    <ul>
-      {#each folder.inUse as file (file)}<li class="path">{file}</li>{/each}
-    </ul>
-  </details>
+  <FileList title={tn('folder.inUse', folder.inUse.length)} files={folder.inUse} />
+{/if}
+
+{#if folder.differs.length > 0}
+  <FileList title={tn('folder.differs', folder.differs.length)} files={folder.differs} />
 {/if}
 
 {#if folder.tracked > 0}

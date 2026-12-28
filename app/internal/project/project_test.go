@@ -193,13 +193,13 @@ func TestCompleteATemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	offline := errors.New("offline")
-	if _, err := p.Complete(func(string, string) (bool, error) { return false, offline }); !errors.Is(err, offline) || p.ID != "" {
+	if _, err := p.Complete(func(string, string) (bool, error) { return false, offline }, nil); !errors.Is(err, offline) || p.ID != "" {
 		t.Errorf("half completed while offline: %v %+v", err, p)
 	}
 	taken := func(account, remote string) (bool, error) {
 		return account == "work" && remote == "Split Sink/a-b/audio", nil
 	}
-	if changed, err := p.Complete(taken); err != nil || !changed {
+	if changed, err := p.Complete(taken, nil); err != nil || !changed {
 		t.Errorf("complete: %v %v", changed, err)
 	}
 	// Both folders move to the new name, so the project stays together.
@@ -214,7 +214,7 @@ func TestCompleteATemplate(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := func(string, string) (bool, error) { return true, nil }
-	if changed, err := again.Complete(all); err != nil || changed || again.ID != p.ID {
+	if changed, err := again.Complete(all, nil); err != nil || changed || again.ID != p.ID {
 		t.Errorf("a completed project was completed again: %v %v", changed, err)
 	}
 }
@@ -229,7 +229,7 @@ func TestProjectsDontShareDriveFolders(t *testing.T) {
 		want  string
 	}{{free, shared}, {used, "Split Sink/mine/assets"}} {
 		p := &Project{Root: `C:\mine`, Routes: []Route{{Path: "assets", To: Cloud, Account: "personal", RemotePath: shared}}}
-		if _, err := p.Complete(test.taken); err != nil || p.Routes[0].RemotePath != test.want {
+		if _, err := p.Complete(test.taken, nil); err != nil || p.Routes[0].RemotePath != test.want {
 			t.Errorf("got %q %v, want %q", p.Routes[0].RemotePath, err, test.want)
 		}
 		id := p.ID
@@ -251,7 +251,7 @@ func TestPreviousIsOutsideEveryRoute(t *testing.T) {
 func TestProjectNamesThatCollideWithOurFolders(t *testing.T) {
 	for _, name := range []string{PreviousFolder, "_Previous", ".."} {
 		p := &Project{Root: `C:\x`, Name: name, Routes: []Route{{Path: "a", To: Cloud, Account: "personal"}}}
-		if _, err := p.Complete(free); err != nil {
+		if _, err := p.Complete(free, nil); err != nil {
 			t.Fatal(err)
 		}
 		if err := checkRoutes(p.Routes); err != nil {

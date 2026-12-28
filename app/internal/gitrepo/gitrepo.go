@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/windows"
 )
@@ -22,6 +23,9 @@ var (
 	// ErrNotRepo means the project folder isn't in a git repository.
 	ErrNotRepo = errors.New("this folder isn't in a git repository")
 )
+
+// outputPatience is how long to wait for the last output after git has ended.
+const outputPatience = 3 * time.Second
 
 // Error is a git command that failed.
 type Error struct {
@@ -103,7 +107,12 @@ func (r *Repo) gitInput(ctx context.Context, input string, args ...string) (stri
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	// Programs that git started can outlive it and hold on to its output.
+	cmd.WaitDelay = outputPatience
 	err := cmd.Run()
+	if errors.Is(err, exec.ErrWaitDelay) {
+		err = nil // git itself had finished, and well
+	}
 	if ctx.Err() != nil {
 		return "", ctx.Err()
 	}

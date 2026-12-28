@@ -57,7 +57,8 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 func starting(folders []Folder) []Folder {
 	first := true
 	for i, f := range folders {
-		next := Folder{Path: f.Path, To: f.To, Account: f.Account, Status: f.Status, InUse: []string{}, Tracked: f.Tracked}
+		next := newFolder(f.Path, f.To, f.Account, f.InDrive)
+		next.Status, next.Tracked = f.Status, f.Tracked
 		if f.To == project.Cloud {
 			next.Status = Queued
 			if first {
@@ -72,7 +73,7 @@ func starting(folders []Folder) []Folder {
 // settle gives the folders that a sync didn't get to another status.
 func settle(state *Project, status Status) {
 	for i, f := range state.Folders {
-		if f.Status == Syncing || f.Status == Queued {
+		if f.Status == Syncing || f.Status == Downloading || f.Status == Queued {
 			state.Folders[i].Status = status
 		}
 	}
@@ -80,6 +81,8 @@ func settle(state *Project, status Status) {
 
 // prepare loads a project and settles where its cloud folders go.
 func (s *Syncer) prepare(ctx context.Context, root string) (*project.Project, error) {
+	s.choosing.Lock()
+	defer s.choosing.Unlock()
 	for {
 		p, err := project.Load(root)
 		if err != nil {
@@ -94,14 +97,14 @@ func (s *Syncer) prepare(ctx context.Context, root string) (*project.Project, er
 		}
 		changed, err := p.Complete(func(account, remotePath string) (bool, error) {
 			return s.cloud.Exists(ctx, account, remotePath)
-		})
+		}, func(r project.Route) bool { return !unnamed(p, r) })
 		if err != nil || !changed {
 			return p, err
 		}
 		// Made now and not by the first upload, so that no other project can
 		// choose the same ones in between.
 		for _, r := range p.Routes {
-			if r.To == project.Cloud {
+			if r.To == project.Cloud && r.RemotePath != "" {
 				if err := s.cloud.MakeFolder(ctx, r.Account, r.RemotePath); err != nil {
 					return nil, err
 				}
@@ -126,11 +129,21 @@ func (s *Syncer) keep(p *project.Project) error {
 	return latest.Save()
 }
 
+func newFolder(path string, to project.Destination, account string, inDrive bool) Folder {
+	return Folder{Path: path, To: to, Account: account, InUse: []string{}, Newer: []string{}, Differs: []string{}, InDrive: inDrive}
+}
+
+// folderOf is where a routed folder is on this PC.
+func folderOf(root string, r project.Route) string {
+	return filepath.Join(root, filepath.FromSlash(r.Path))
+}
+
 // foldersOf lists p's folders. Those that need no upload are in state local.
 func foldersOf(p *project.Project, local Status) []Folder {
 	folders := make([]Folder, 0, len(p.Routes))
 	for _, r := range p.Routes {
-		f := Folder{Path: r.Path, To: r.To, Account: r.Account, Status: local, InUse: []string{}}
+		f := newFolder(r.Path, r.To, r.Account, r.RemotePath != "")
+		f.Status = local
 		if r.To == project.Cloud && local == Synced {
 			f.Status = Queued
 		}
@@ -177,44 +190,58 @@ func (s *Syncer) updateFolder(root, path string, change func(*Folder)) {
 // upload copies the cloud folder of route r.
 func (s *Syncer) upload(ctx context.Context, root string, p *project.Project, r project.Route) {
 	set := func(change func(*Folder)) { s.updateFolder(root, r.Path, change) }
-	dir := filepath.Join(root, filepath.FromSlash(r.Path))
-	// Renamed or moved, most likely. The cloud copy stays as it is.
+	dir := folderOf(root, r)
+	// Renamed or moved, or not downloaded yet. The cloud copy stays as it is.
 	if missing(dir) {
 		set(func(f *Folder) { f.Status, f.Problem = Failed, &Problem{Code: FolderMissing, Detail: dir} })
 		return
 	}
+	if r.RemotePath == "" { // the folder came back since prepare looked
+		set(func(f *Folder) { f.Status, f.Problem = Failed, problemOf(errNoDriveFolder) })
+		return
+	}
+	s.mu.Lock()
+	replace := slices.Contains(s.replace[root], r.Path)
+	s.mu.Unlock()
 	set(func(f *Folder) { f.Status = Syncing })
-	var inUse []string
-	var err error
-	for attempt := 0; ; attempt++ {
-		job := cloud.Copy{Account: r.Account, Folder: dir, RemotePath: r.RemotePath, Previous: p.Previous(r, s.nextStamp())}
-		inUse, err = s.cloud.Upload(ctx, job, func(progress cloud.Progress) {
+	var left cloud.Left
+	err := s.repeat(ctx, func() (err error) {
+		job := cloud.Copy{Account: r.Account, Folder: dir, RemotePath: r.RemotePath, Previous: p.Previous(r, s.nextStamp()), Replace: replace}
+		left, err = s.cloud.Upload(ctx, job, func(progress cloud.Progress) {
 			set(func(f *Folder) { f.Progress = progress })
 		})
-		if err == nil || attempt == len(s.waits) || !cloud.Temporary(err) {
-			break
-		}
-		select {
-		case <-ctx.Done():
-		case <-time.After(s.waits[attempt]):
-		}
-		if ctx.Err() != nil {
-			break
-		}
-	}
+		return err
+	})
 	set(func(f *Folder) {
-		f.InUse = append(f.InUse, inUse...)
+		f.InUse, f.Newer = append(f.InUse, left.InUse...), append(f.Newer, left.Newer...)
 		switch {
 		case ctx.Err() != nil:
 			f.Status = Queued
 		case err != nil:
 			f.Status, f.Problem = Failed, problemOf(err)
-		case len(inUse) > 0:
+		case len(left.Newer) > 0:
+			f.Status, f.Problem = Failed, &Problem{Code: NewerInDrive}
+		case len(left.InUse) > 0:
 			f.Status = WillRetry
 		default:
 			f.Status = Synced
 		}
 	})
+}
+
+// repeat tries copy again while the network may come back.
+func (s *Syncer) repeat(ctx context.Context, copy func() error) error {
+	for attempt := 0; ; attempt++ {
+		err := copy()
+		if err == nil || attempt == len(s.waits) || !cloud.Temporary(err) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return err
+		case <-time.After(s.waits[attempt]):
+		}
+	}
 }
 
 // nextStamp is the time for a folder of old versions, never the same twice: a
@@ -284,8 +311,9 @@ func (s *Syncer) conclude(ctx context.Context, root string) {
 	defer s.mu.Unlock()
 	// A request that couldn't be met isn't kept: the user would no longer
 	// expect it. One made since belongs to the sync that is queued.
-	if !slices.Contains(s.queue, root) {
+	if !slices.Contains(s.queue, job{root: root}) {
 		delete(s.untrack, root)
+		delete(s.replace, root)
 	}
 	if i := indexOf(s.known, root); i >= 0 && status == Synced {
 		projects := slices.Clone(s.known)

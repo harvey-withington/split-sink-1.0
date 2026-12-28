@@ -1,7 +1,8 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
+  import Download from '@lucide/svelte/icons/download'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-  import { app, type Project } from '../lib/bridge'
+  import { app, isBusy, type Project } from '../lib/bridge'
   import { onScreen } from '../lib/attachments'
   import { formatTime } from '../lib/format'
   import { t, tn } from '../lib/i18n'
@@ -32,7 +33,12 @@
   let made = $state(false)
 
   const active = $derived(open && visible)
-  const busy = $derived(project.status === 'syncing')
+  const busy = $derived(isBusy(project.status))
+  const inDrive = $derived(project.folders.some((folder) => folder.inDrive))
+  /** Accounts that the project names and this PC has no login for. */
+  const unconnected = $derived([
+    ...new Set(project.folders.filter((f) => f.to === 'cloud' && !accounts.includes(f.account)).map((f) => f.account)),
+  ])
   const lastSync = $derived(formatTime(project.lastSync))
   const summary = $derived.by(() => {
     const cloud = project.folders.filter((folder) => folder.to === 'cloud').length
@@ -86,9 +92,19 @@
       <div>
         <FolderTree {project} {accounts} {active} />
         <p class="muted">{t('project.foldersHint')}</p>
-        {#if accounts.length === 0}
+        {#if unconnected.length > 0}
+          <p>{tn('project.unconnected', unconnected.length, { accounts: unconnected.join(', ') })}</p>
+        {/if}
+        {#if unconnected.length > 0 || accounts.length === 0}
           <button onclick={onconnect}>{t('account.connect')}</button>
         {/if}
+      </div>
+
+      <div class="row">
+        <button disabled={busy || !inDrive} onclick={() => attempt(() => app().Download(project.root, ''))}>
+          <Download size={15} />{t('project.download')}
+        </button>
+        <span class="muted">{t(inDrive ? 'project.downloadHint' : 'project.downloadNothing')}</span>
       </div>
 
       <SaveVersion root={project.root} folders={project.folders} {active} asked={reveal === 'version'} />

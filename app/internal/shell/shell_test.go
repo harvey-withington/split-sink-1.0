@@ -91,6 +91,13 @@ func TestExplorerMenu(t *testing.T) {
 	}
 }
 
+// Explorer shows no more than 16 items in a menu.
+func TestMenuFits(t *testing.T) {
+	if n := len(items(make([]string, 40))); n > 16 {
+		t.Errorf("%d items", n)
+	}
+}
+
 func TestStartWithWindows(t *testing.T) {
 	s := testShell(t)
 	for _, on := range []bool{false, true, false} {
