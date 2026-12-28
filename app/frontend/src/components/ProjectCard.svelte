@@ -89,13 +89,17 @@
     {#if made}
       {#each project.problems as problem (problem.code + problem.detail)}<ProblemText {problem} />{/each}
 
+      {#if unconnected.length > 0}
+        <div>
+          <p>{tn('project.unconnected', unconnected.length, { accounts: unconnected.join(', ') })}</p>
+          <button onclick={onconnect}>{t('account.connect')}</button>
+        </div>
+      {/if}
+
       <div>
         <FolderTree {project} {accounts} {active} />
         <p class="muted">{t('project.foldersHint')}</p>
-        {#if unconnected.length > 0}
-          <p>{tn('project.unconnected', unconnected.length, { accounts: unconnected.join(', ') })}</p>
-        {/if}
-        {#if unconnected.length > 0 || accounts.length === 0}
+        {#if accounts.length === 0 && unconnected.length === 0}
           <button onclick={onconnect}>{t('account.connect')}</button>
         {/if}
       </div>

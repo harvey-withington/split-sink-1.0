@@ -55,7 +55,8 @@ over it. Shared pieces are in `src/components/`:
 | `Rail` | `settingsOpen`, `onprojects`, `onsettings` | The icons at the left |
 | `ProjectCard` | `project`, `accounts`, `open`, `reveal?`, `ontoggle`, `onconnect` | Folds to a one-line summary. Loads nothing until it is open and on screen: there can be hundreds |
 | `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out |
-| `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, files in use or still in git |
+| `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, files that were left alone or are still in git. `missing` offers a download, and isn't an error by itself: it is normal after a clone |
+| `FileList` | `title`, `files` | Files that need a mention, folded under a line that says why |
 | `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
 | `SaveVersion` | `root`, `folders`, `active`, `asked?` | `asked` goes to the note |
 | `FoldToolbar` | `single`, `disabled?`, `onexpand`, `oncollapse`, `ontogglemode` | Beside any list that folds, with an `Accordion` |
@@ -67,12 +68,14 @@ over it. Shared pieces are in `src/components/`:
 | `ProblemText` | `problem` | Words for a problem code from Go |
 | `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects a Google account, or says why it can't |
 | `GoogleClient` | `state` | Whether the Google client file is there, and where it goes |
+
 ## Behaviours
 
 | Helper | Where | Use |
 |---|---|---|
 | `attempt(action)` | `lib/ui.svelte.ts` | Every call to Go: shows its error, returns whether it worked |
 | `t(key, values)` / `tn(key, count, values)` | `lib/i18n.ts` | Text; `tn` picks the `.one` or `.other` form |
+| `isBusy(status)` | `lib/bridge.ts` | Files are on their way, up or down |
 | `Accordion` | `lib/accordion.svelte.ts` | What is open in a list that folds, one at a time or many |
 | `onScreen(callback)` | `lib/attachments.ts` | Whether an element is on screen |
 

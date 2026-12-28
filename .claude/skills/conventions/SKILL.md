@@ -15,18 +15,20 @@ not repeated here; this file holds what is specific to Split Sink.
 
 Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
 
-- Only `app/main.go` and `app/app.go` import Wails. `cloud`, and later
-  `project`, `gitrepo` and `syncer`, never import Wails or `tray`.
+- Only `app/main.go` and `app/app*.go` import Wails. `cloud`, `project`,
+  `gitrepo` and `syncer` never import Wails or `tray`.
 - Only `cloud` imports rclone, at a pinned version, with the Drive and local
   backends only (`docs/decisions/0001-rclone-as-a-library.md`).
 - A login goes to Windows Credential Manager and nowhere else: never a file, a
   log or an error message. Nothing in a project folder holds an account's
   address.
-- Cloud code copies. It never deletes or changes a local file.
+- Cloud code copies. It never deletes or changes a local file: a download only
+  adds what is missing. An upload doesn't replace a newer file in Drive unless
+  the user says so (`docs/decisions/0002-downloads-only-add.md`).
 - `NewApp` and everything before `wails.Run` also run in a second launch, before
   it hands over to the running app, so they must not act or log.
 - The app is Windows only, so files need no build tags.
-- `app/frontend/src/lib/bridge.ts` mirrors `app/app.go` by hand. Change both
+- `app/frontend/src/lib/bridge.ts` mirrors `app/app*.go` by hand. Change both
   together.
 - After adding a Go dependency, use `go get`. `go mod tidy` takes over ten minutes
   with rclone, and builds skip it (`wails build -m`).

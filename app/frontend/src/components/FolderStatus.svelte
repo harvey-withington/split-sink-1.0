@@ -19,9 +19,7 @@
   const progress = $derived(folder.progress)
   /** Seen to be missing, unless a download is seeing to that. */
   const gone = $derived(missing && !['queued', 'syncing', 'downloading', 'downloaded'].includes(folder.status))
-  // One that goes nowhere has only ever been on the PC that made it.
-  const notHere = $derived(gone && folder.to === 'nowhere')
-  const problem = $derived(folder.problem ?? (gone && !notHere ? { code: 'folderMissing' as const, detail: '' } : null))
+  const problem = $derived(folder.problem)
 
   const find = () =>
     attempt(async () => {
@@ -73,10 +71,12 @@
 
 {#if problem}
   <ProblemText {problem} />
+{:else if gone}
+  <!-- Not an error: right after a clone, this is how it should be. -->
+  <p class="muted">{t(folder.to === 'cloud' ? 'problem.folderMissing' : 'folder.notHere')}</p>
 {/if}
-{#if notHere}<p class="muted">{t('folder.notHere')}</p>{/if}
 
-{#if notHere || problem?.code === 'folderMissing'}
+{#if gone || problem?.code === 'folderMissing'}
   <div class="row">
     {#if folder.to === 'cloud'}
       <button disabled={!folder.inDrive} onclick={download}>{t('folder.download')}</button>

@@ -41,6 +41,20 @@ Download the newest version from
 
 The window does the same, with all your projects and their folders in one place.
 
+### On another PC
+
+The project file goes to git with everything else, and says which folder is where in
+Drive. So on another PC:
+
+1. Connect the same Google account, with the same nickname.
+2. Choose **Open from Git…** and give the address of the repository, or add a
+   project you cloned yourself.
+3. Choose **Download missing files**.
+
+A download only adds files; it never replaces or deletes any. A sync doesn't
+replace files that are newer in Drive either, unless you say so. To get later
+versions from git, use `git pull`: Split Sink doesn't do that yet.
+
 ## Building
 
 Requirements: Windows, Go 1.26, Node 20 or later (CI uses 24) and the

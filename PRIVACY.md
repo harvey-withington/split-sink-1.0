@@ -2,8 +2,8 @@
 
 *Last changed: 28 December 2026*
 
-Split Sink is a Windows app that copies folders you choose from your PC to
-your own Google Drive. It has no server: its developer never receives your
+Split Sink is a Windows app that copies folders you choose between your PC
+and your own Google Drive. It has no server: its developer never receives your
 files, your login or anything about how you use the app. The app itself has no
 analytics, advertising or crash reporting.
 
@@ -12,7 +12,8 @@ analytics, advertising or crash reporting.
 - **Access:** it asks for one Google permission, `drive.file`. With that it can
   only see and change files and folders in your Drive that were made with
   Split Sink, not the rest of your Drive.
-- **Use:** it uploads the folders you choose, and checks what it has uploaded
+- **Use:** it uploads the folders you choose, downloads them to another PC when
+  you ask it to, and checks what it has uploaded
   before, so that it can skip unchanged files and keep old versions of changed
   ones. It doesn't use your data for anything else.
 - **Sharing:** your files and login go straight between your PC and Google.
@@ -36,7 +37,8 @@ including the Limited Use requirements.
 ## Other services
 
 - If a project has an online git copy, such as on GitHub, the app uses the Git
-  on your PC to send it the versions you save. They carry the name and email
+  on your PC to send it the versions you save, and to clone a project you ask
+  for. Versions carry the name and email
   address in your git settings.
 - The app's window is drawn by Microsoft Edge WebView2, a part of Windows that
   is covered by Microsoft's own privacy statement.

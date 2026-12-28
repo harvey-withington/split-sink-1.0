@@ -139,6 +139,7 @@
   <div class="missing">
     <div class="line">
       <span class="name path">{folder.path}</span>
+      {#if folder.status !== 'idle'}<StatusMark status={folder.status} />{/if}
       <DestinationSelect {project} {accounts} path={folder.path} to={folder.to} account={folder.account} />
     </div>
     <FolderStatus root={project.root} {folder} missing />
