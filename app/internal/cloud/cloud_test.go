@@ -1,0 +1,304 @@
+package cloud
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/rclone/rclone/fs"
+	"github.com/rclone/rclone/fs/config"
+	"github.com/rclone/rclone/lib/oauthutil"
+	"golang.org/x/oauth2"
+)
+
+func write(t *testing.T, path string, content []byte) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, content, 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// openTest is a Cloud with a Google client, whose sign-in and refresh go to a
+// stand-in for Google.
+func openTest(t *testing.T, secrets SecretStore, tokens http.HandlerFunc) *Cloud {
+	t.Helper()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, googleClientFile), []byte(`{"installed":{"client_id":"id","client_secret":"shh"}}`))
+	c, err := Open(dir, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if tokens != nil {
+		server := httptest.NewServer(tokens)
+		t.Cleanup(server.Close)
+		c.endpoint = oauth2.Endpoint{AuthURL: server.URL + "/auth", TokenURL: server.URL, AuthStyle: oauth2.AuthStyleInParams}
+	}
+	return c
+}
+
+func reply(w http.ResponseWriter, body map[string]any) {
+	w.Header().Set("Content-Type", "application/json")
+	_ = json.NewEncoder(w).Encode(body)
+}
+
+// approve plays the browser: it follows the sign-in URL's redirect.
+func approve(t *testing.T, answer url.Values) func(string) {
+	return func(raw string) {
+		u, err := url.Parse(raw)
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		q := u.Query()
+		if q.Get("code_challenge_method") != "S256" || q.Get("access_type") != "offline" || q.Get("scope") != driveFileScope {
+			t.Errorf("sign-in URL is missing something: %s", raw)
+		}
+		// A request without our state must not end the wait.
+		if res, err := http.Get(q.Get("redirect_uri") + "?state=wrong&code=stolen"); err != nil || res.StatusCode != http.StatusNotFound {
+			t.Errorf("wrong state: %v %v", res, err)
+		}
+		answer.Set("state", q.Get("state"))
+		res, err := http.Get(q.Get("redirect_uri") + "?" + answer.Encode())
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		res.Body.Close()
+	}
+}
+
+func TestSignInStoresLoginOnlyInSecrets(t *testing.T) {
+	secrets := &MemorySecrets{}
+	c := openTest(t, secrets, func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("code") != "the-code" || r.FormValue("code_verifier") == "" {
+			t.Errorf("unexpected exchange: %v", r.Form)
+		}
+		reply(w, map[string]any{"access_token": "at-1", "refresh_token": "rt-1", "expires_in": 3600, "token_type": "Bearer", "scope": driveFileScope})
+	})
+	if err := c.SignIn(t.Context(), "personal", approve(t, url.Values{"code": {"the-code"}})); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := secrets.Get("google:personal"); !strings.Contains(got, "rt-1") {
+		t.Errorf("login not stored: %q", got)
+	}
+	err := filepath.WalkDir(c.dir, func(path string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		raw, err := os.ReadFile(path)
+		if bytes.Contains(raw, []byte("rt-1")) || bytes.Contains(raw, []byte("at-1")) {
+			t.Errorf("%s holds a login", path)
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := Open(c.dir, secrets)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Accounts(); len(got) != 1 || got[0] != "personal" {
+		t.Errorf("accounts after reopening: %v", got)
+	}
+}
+
+func TestSignInRefusals(t *testing.T) {
+	c := openTest(t, &MemorySecrets{}, func(w http.ResponseWriter, _ *http.Request) {
+		reply(w, map[string]any{"access_token": "a", "refresh_token": "r", "scope": "openid"})
+	})
+	if err := c.SignIn(t.Context(), "x", approve(t, url.Values{"error": {"access_denied"}})); err == nil || !strings.Contains(err.Error(), "access_denied") {
+		t.Errorf("denied: %v", err)
+	}
+	if err := c.SignIn(t.Context(), "x", approve(t, url.Values{"code": {"c"}})); err == nil || !strings.Contains(err.Error(), "Drive access") {
+		t.Errorf("no Drive scope: %v", err)
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	if err := c.SignIn(ctx, "x", func(string) { cancel() }); !errors.Is(err, context.Canceled) {
+		t.Errorf("cancelled: %v", err)
+	}
+	if got := c.Accounts(); len(got) != 0 {
+		t.Errorf("a failed sign-in left an account: %v", got)
+	}
+}
+
+// When a login expires, rclone refreshes it by itself. The new one has to
+// reach the SecretStore, through the same path an upload uses.
+func TestRefreshedLoginIsStored(t *testing.T) {
+	secrets := &MemorySecrets{}
+	c := openTest(t, secrets, func(w http.ResponseWriter, r *http.Request) {
+		if r.FormValue("refresh_token") != "rt-1" {
+			t.Errorf("unexpected refresh: %v", r.Form)
+		}
+		reply(w, map[string]any{"access_token": "at-2", "expires_in": 3600, "token_type": "Bearer"})
+	})
+	old, _ := json.Marshal(oauth2.Token{AccessToken: "at-1", RefreshToken: "rt-1", Expiry: time.Now().Add(-time.Hour)})
+	if err := c.add("personal", string(old)); err != nil {
+		t.Fatal(err)
+	}
+	section, err := c.remote("personal")
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := fs.Find("drive")
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := fs.ConfigMap(info.Prefix, info.Options, section, nil)
+	_, source, err := oauthutil.NewClient(t.Context(), section, m, &oauthutil.Config{TokenURL: c.endpoint.TokenURL, AuthURL: c.endpoint.AuthURL})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if token, err := source.Token(); err != nil || token.AccessToken != "at-2" {
+		t.Fatalf("refresh: %v %v", token, err)
+	}
+	if got, _ := secrets.Get("google:personal"); !strings.Contains(got, "at-2") || !strings.Contains(got, "rt-1") {
+		t.Errorf("stored login: %s", got)
+	}
+}
+
+func TestMissingLoginAsksToSignIn(t *testing.T) {
+	c := openTest(t, &MemorySecrets{}, nil)
+	if err := c.Upload(t.Context(), "personal", t.TempDir(), "x", func(Progress) {}); !errors.Is(err, ErrSignInAgain) {
+		t.Errorf("got %v", err)
+	}
+}
+
+// The real Windows Credential Manager, with a login of realistic size.
+func TestCredentialManager(t *testing.T) {
+	store := CredentialManager{Service: "SplitSink-test"}
+	name := "google:" + t.Name()
+	t.Cleanup(func() { _ = store.Delete(name) })
+	login := `{"access_token":"` + strings.Repeat("a", 1024) + `","refresh_token":"` + strings.Repeat("r", 512) + `"}`
+	if err := store.Set(name, login); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Get(name); err != nil || got != login {
+		t.Fatalf("read back %d bytes, %v", len(got), err)
+	}
+	if err := store.Delete(name); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := store.Get(name); err != nil || got != "" {
+		t.Errorf("after delete: %q %v", got, err)
+	}
+}
+
+func TestCopyReportsProgressAndRepeatsNothing(t *testing.T) {
+	src, dst := t.TempDir(), t.TempDir()
+	big := bytes.Repeat([]byte("split sink "), 200_000)
+	write(t, filepath.Join(src, "raw", "clip.bin"), big)
+	write(t, filepath.Join(src, "été", "note.txt"), []byte("hello"))
+	total := int64(len(big) + 5)
+
+	var last Progress
+	if err := copyDir(t.Context(), src, dst, func(p Progress) { last = p }); err != nil {
+		t.Fatal(err)
+	}
+	if want := (Progress{Bytes: total, TotalBytes: total, Files: 2, TotalFiles: 2}); last != want {
+		t.Errorf("first copy: %+v, want %+v", last, want)
+	}
+	if got, err := os.ReadFile(filepath.Join(dst, "raw", "clip.bin")); err != nil || !bytes.Equal(got, big) {
+		t.Errorf("copied file differs: %v", err)
+	}
+
+	// Copy only: a file deleted here stays there.
+	if err := os.Remove(filepath.Join(src, "été", "note.txt")); err != nil {
+		t.Fatal(err)
+	}
+	if err := copyDir(t.Context(), src, dst, func(p Progress) { last = p }); err != nil {
+		t.Fatal(err)
+	}
+	if last != (Progress{}) {
+		t.Errorf("second copy transferred something: %+v", last)
+	}
+	if _, err := os.Stat(filepath.Join(dst, "été", "note.txt")); err != nil {
+		t.Errorf("the copy was deleted: %v", err)
+	}
+}
+
+func TestStorageKeepsLoginsPrivate(t *testing.T) {
+	c := openTest(t, &MemorySecrets{}, nil)
+	c.storage.put("personal", GoogleClient{}, "login")
+	if out, err := c.storage.Serialize(); err == nil || out != "" {
+		t.Errorf("serialized: %q", out)
+	}
+	// A removed account isn't brought back by a refresh finishing late.
+	if err := c.Remove("personal"); err != nil {
+		t.Fatal(err)
+	}
+	c.storage.SetValue(sectionFor("personal"), config.ConfigToken, "late")
+	if err := c.storage.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := c.secrets.Get(secretFor("personal")); got != "" {
+		t.Errorf("login came back: %q", got)
+	}
+}
+
+// Uploads to a real account that has been connected in the app. Opt in with
+// SPLITSINK_LIVE_ACCOUNT=<nickname>.
+func TestLiveUpload(t *testing.T) {
+	nickname := os.Getenv("SPLITSINK_LIVE_ACCOUNT")
+	if nickname == "" {
+		t.Skip("SPLITSINK_LIVE_ACCOUNT isn't set")
+	}
+	base, err := os.UserConfigDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, err := Open(filepath.Join(base, "SplitSink"), CredentialManager{Service: "SplitSink"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := t.TempDir()
+	content, _ := io.ReadAll(io.LimitReader(neverEnding('x'), 12<<20)) // over the 8 MB resumable cutoff
+	write(t, filepath.Join(src, "clip.bin"), content)
+	remote := "Split Sink/_prototype/live-test-" + time.Now().Format("20060102-150405")
+
+	var reports, partial int
+	var last Progress
+	count := func(p Progress) {
+		reports++
+		if p.Bytes > 0 && p.Bytes < int64(len(content)) {
+			partial++
+		}
+		last = p
+	}
+	if err := c.Upload(t.Context(), nickname, src, remote, count); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("%d reports, %d part-way, last %+v", reports, partial, last)
+	if last.Files != 1 {
+		t.Errorf("uploaded %d files", last.Files)
+	}
+	if err := c.Upload(t.Context(), nickname, src, remote, count); err != nil {
+		t.Fatal(err)
+	}
+	if last.Files != 0 {
+		t.Errorf("second upload sent %d files", last.Files)
+	}
+}
+
+type neverEnding byte
+
+func (b neverEnding) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = byte(b)
+	}
+	return len(p), nil
+}

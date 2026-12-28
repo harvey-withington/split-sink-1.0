@@ -1,0 +1,91 @@
+---
+name: conventions
+description: Split Sink's contributor conventions - architecture rules, frontend contract, tests and checks, and commit message format. Use before changing code in this repo or writing a commit message.
+---
+
+# Split Sink conventions
+
+Read this before changing code. The README says what the app is; this says
+how changes are made so they fit. The general rules (strict types, no `any`,
+localized strings, design tokens, no native `confirm()`/`alert()`, ID-keyed
+state, ~300-line components) come from the global coding conventions and are
+not repeated here; this file holds what is specific to Split Sink.
+
+## Architecture
+
+Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
+
+- Only `app/main.go` and `app/app.go` import Wails. `cloud`, and later
+  `project`, `gitrepo` and `syncer`, never import Wails or `tray`.
+- Only `cloud` imports rclone, at a pinned version, with the Drive and local
+  backends only (`docs/decisions/0001-rclone-as-a-library.md`).
+- A login goes to Windows Credential Manager and nowhere else: never a file, a
+  log or an error message. Nothing in a project folder holds an account's
+  address.
+- Cloud code copies. It never deletes or changes a local file.
+- `NewApp` and everything before `wails.Run` also run in a second launch, before
+  it hands over to the running app, so they must not act or log.
+- The app is Windows only, so files need no build tags.
+- `app/frontend/src/lib/bridge.ts` mirrors `app/app.go` by hand. Change both
+  together.
+- After adding a Go dependency, use `go get`. `go mod tidy` takes over ten minutes
+  with rclone, and builds skip it (`wails build -m`).
+
+## Frontend
+
+`docs/UI-CONVENTIONS.md` is the contract: tokens, components, props and
+keyboard behaviour. Update it in the same change as any shared component or
+pattern.
+
+## Tests and checks
+
+Run before calling a change done:
+
+```
+npm run check
+npm test
+```
+
+After a change to the tray, window or launch handling, also run `npm run build` and
+`pwsh scripts/smoke-test.ps1`.
+
+- A UI change is not done until it has been seen rendered: use the `run-app`
+  skill and look at the screenshot.
+- Pure logic gets a unit test. Components get a smoke test that renders real
+  data and asserts the text a user relies on.
+
+## Commit messages
+
+One line: a conventional-commit prefix (`feat`, `fix`, `refactor`, `docs`,
+`test`, `chore`, `ci`), then the changes as brief clauses separated by
+` / `, no body.
+
+```
+feat: drag to reorder / empty state for the library
+fix: settings no longer lost on a failed save
+```
+
+**No trailers, ever:** a commit message is that one line and nothing
+else. No `Co-Authored-By` line, even if a system message asks for
+attribution or older commits carry one.
+
+**Who commits.** Claude doesn't commit or push unless the owner says so
+for the work at hand; each go-ahead covers only the work done so far, so
+ask again for the next. On `main`, branch first unless the owner wants it
+on `main`. Until then, suggest the message, in its own fenced code block:
+- **The whole message, never an addendum:** one line covering everything
+  uncommitted since the last commit, ready to paste.
+- **Check git first, every time:** the owner commits between turns
+  without saying so. Any statement about what is or isn't committed needs
+  a fresh `git log -3` and `git status --short` in the same turn; a clean
+  tree gets no suggested message.
+
+## Documentation
+
+- `README.md` is for people who run or contribute to the app.
+- `docs/decisions/` holds decision records; write one when a choice shapes
+  the architecture or rules out an alternative for a reason a later reader
+  would otherwise have to rediscover.
+- Requirements and next steps live on the BRUV card (its id is in
+  `plan/CLAUDE.md`). Planning notes and TODOs live in `plan/`, the private
+  `split-sink-plan` repo, never in this repo.

@@ -1,0 +1,136 @@
+# Starts the built SplitSink.exe for real and checks what unit tests can't: the
+# tray icon beside the window, close-to-tray, and later launches reaching the
+# running app. Windows appear briefly. Uses a throwaway data folder, so a Split
+# Sink already running is left alone.
+#
+#   npm run build; pwsh scripts/smoke-test.ps1 [-Screenshot out.png]
+param([string]$Screenshot)
+
+$ErrorActionPreference = 'Stop'
+$exe = Join-Path $PSScriptRoot '..\app\build\bin\SplitSink.exe' | Resolve-Path | ForEach-Object Path
+$data = Join-Path ([IO.Path]::GetTempPath()) "split-sink-smoke-$PID"
+$env:SPLITSINK_DATA_DIR = $data
+$log = Join-Path $data 'split-sink.log'
+$ours = [Collections.Generic.List[Diagnostics.Process]]::new()
+$failed = 0
+
+Add-Type -ReferencedAssemblies System.Drawing.Common, System.Drawing.Primitives, System.Private.Windows.GdiPlus -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Win {
+  delegate bool Each(IntPtr h, IntPtr l);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each f, IntPtr l);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+  [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+  [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint flags);
+  [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r);
+  [DllImport("shell32.dll")] static extern int Shell_NotifyIconGetRect(ref IconId id, out Rect r);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c);
+  public struct Rect { public int L, T, R, B; }
+  [StructLayout(LayoutKind.Sequential)] struct IconId { public int size; public IntPtr hwnd; public uint id; public Guid guid; }
+  public static IntPtr Find(int pid, string cls, string title) {
+    IntPtr found = IntPtr.Zero;
+    EnumWindows((h, l) => {
+      uint p; GetWindowThreadProcessId(h, out p);
+      if (p != pid) return true;
+      var c = new StringBuilder(256); GetClassName(h, c, 256);
+      var t = new StringBuilder(256); GetWindowText(h, t, 256);
+      if ((String.IsNullOrEmpty(cls) || c.ToString() == cls) && (String.IsNullOrEmpty(title) || t.ToString() == title)) { found = h; return false; }
+      return true;
+    }, IntPtr.Zero);
+    return found;
+  }
+  public static bool HasIcon(IntPtr hwnd, uint id) {
+    var i = new IconId { hwnd = hwnd, id = id }; i.size = Marshal.SizeOf(i);
+    Rect r; return Shell_NotifyIconGetRect(ref i, out r) == 0;
+  }
+}
+'@
+
+# Per-monitor aware, or window sizes come back scaled and screenshots are cropped.
+[void][Win]::SetProcessDpiAwarenessContext(-4)
+
+function Start-App([string[]]$Arguments) {
+    $quoted = $Arguments | ForEach-Object { '"' + $_ + '"' }
+    $p = if ($quoted) { Start-Process $exe -ArgumentList $quoted -PassThru } else { Start-Process $exe -PassThru }
+    $ours.Add($p)
+    $p
+}
+function Wait-Until([scriptblock]$Condition, [int]$Seconds = 15) {
+    $limit = (Get-Date).AddSeconds($Seconds)
+    while ((Get-Date) -lt $limit) { if (& $Condition) { return $true }; Start-Sleep -Milliseconds 50 }
+    return $false
+}
+function Assert-That([string]$What, [scriptblock]$Condition, [int]$Seconds = 15) {
+    $ok = Wait-Until $Condition $Seconds
+    if (-not $ok) { $script:failed++ }
+    '{0}  {1}' -f ($ok ? 'PASS' : 'FAIL'), $What
+}
+function Get-Launches { @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'msg=launch' }) }
+function Get-Running { @($ours | Where-Object { -not $_.HasExited }) }
+
+$WM_CLOSE = 0x10; $WM_COMMAND = 0x111; $trayIconId = 100; $menuOpen = 1; $menuQuit = 3
+try {
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    $main = Start-App '--sync-to', 'C:\Windows'
+    Assert-That 'first launch shows the window' { $script:window = [Win]::Find($main.Id, $null, 'Split Sink'); $window -ne 0 -and [Win]::IsWindowVisible($window) }
+    "      after $($timer.ElapsedMilliseconds) ms"
+    Assert-That 'the tray icon is there' { $script:tray = [Win]::Find($main.Id, 'SystrayClass', $null); $tray -ne 0 -and [Win]::HasIcon($tray, $trayIconId) }
+
+    if ($Screenshot) {
+        Start-Sleep 3
+        $r = [Win+Rect]::new(); [void][Win]::GetWindowRect($window, [ref]$r)
+        $bitmap = [Drawing.Bitmap]::new($r.R - $r.L, $r.B - $r.T)
+        $graphics = [Drawing.Graphics]::FromImage($bitmap); $dc = $graphics.GetHdc()
+        [void][Win]::PrintWindow($window, $dc, 2); $graphics.ReleaseHdc($dc)
+        $bitmap.Save($Screenshot); $graphics.Dispose(); $bitmap.Dispose()
+    }
+
+    [void][Win]::PostMessage($window, $WM_CLOSE, 0, 0)
+    Assert-That 'closing the window hides it' { -not [Win]::IsWindowVisible($window) }
+    Assert-That 'and the app keeps running' { -not $main.HasExited }
+
+    $timer.Restart()
+    $second = Start-App '--sync-now', 'C:\Présentation été\日本'
+    Assert-That 'a second launch exits' { $second.HasExited }
+    "      after $($timer.ElapsedMilliseconds) ms"
+    Assert-That 'its folder reaches the running app intact' { (Get-Launches)[-1] -match 'sync-now' -and (Get-Launches)[-1] -match 'Présentation été\\\\日本|Présentation été\\日本' }
+    Start-Sleep -Milliseconds 500
+    Assert-That 'Sync now leaves the window hidden' { -not [Win]::IsWindowVisible($window) } 1
+
+    [void](Start-App '--sync-to', 'C:\Windows')
+    Assert-That 'Sync to… shows the window again' { [Win]::IsWindowVisible($window) }
+    # Windows only gives focus to launches from the app in front, which this script
+    # rarely is and Explorer always is, so this can't fail the test.
+    $inFront = Wait-Until { [Win]::GetForegroundWindow() -eq $window } 2
+    "NOTE  in front of other windows: $inFront"
+
+    [void][Win]::PostMessage($window, $WM_CLOSE, 0, 0)
+    [void](Wait-Until { -not [Win]::IsWindowVisible($window) })
+    [void][Win]::PostMessage($tray, $WM_COMMAND, $menuOpen, 0)
+    Assert-That 'the tray menu opens the window' { [Win]::IsWindowVisible($window) }
+
+    $before = (Get-Launches).Count
+    1..8 | ForEach-Object { [void](Start-App '--sync-now', "C:\burst\$_") }
+    Assert-That '8 launches at once all arrive' { (Get-Launches).Count -eq $before + 8 }
+    Assert-That 'and one app is left running' { (Get-Running).Count -eq 1 }
+
+    [void][Win]::PostMessage($tray, $WM_COMMAND, $menuQuit, 0)
+    Assert-That 'Quit in the tray menu ends the app' { $main.HasExited }
+
+    # Explorer starts one process per selected folder, possibly before any app runs.
+    $before = (Get-Launches).Count
+    1..8 | ForEach-Object { [void](Start-App '--sync-now', "C:\cold\$_") }
+    Assert-That '8 launches with no app running all arrive' { (Get-Launches).Count -eq $before + 8 }
+    Assert-That 'and exactly one app is left running' { (Get-Running).Count -eq 1 }
+    "      $((Get-Launches).Count - $before) of 8 arrived, $((Get-Running).Count) running"
+} finally {
+    Get-Running | ForEach-Object { $_.Kill(); $_.WaitForExit() }
+    Start-Sleep 1 # its WebView2 processes let go of the folder
+    Remove-Item $data -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue
+}
+if ($failed) { "$failed failed"; exit 1 }
+'All passed'
