@@ -6,12 +6,13 @@ A Windows tray app for projects that mix small files and huge ones. Right-click
 a folder, choose where it goes, and it stays out of git and is copied to Google
 Drive.
 
-**Status:** in development. There is no release yet.
+**Status:** beta. It works, but expect rough edges, and keep another copy of anything
+you can't lose. Please [report problems](https://github.com/harvey-withington/split-sink-1.0/issues).
 
 ## Install
 
-Download the latest release from
-[GitHub Releases](https://github.com/harvey-withington/split-sink-1.0/releases/latest).
+Download the newest version from
+[GitHub Releases](https://github.com/harvey-withington/split-sink-1.0/releases).
 
 | File | What |
 |---|---|
