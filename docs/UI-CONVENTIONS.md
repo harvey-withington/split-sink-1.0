@@ -37,6 +37,7 @@ Dark is the default; `[data-theme='light']` on `<html>` is light. The theme
 | `--text-primary` / `--text-body` / `--text-secondary` / `--text-muted` | Titles / text / hints / icons and what can't be changed |
 | `--accent` / `--accent-hover` / `--accent-light` / `--accent-glow-3` | Primary buttons and focus / hover / text on a tint / the tint |
 | `--danger` / `--danger-text` / `--warning-text` | Destructive buttons / errors / needs the user |
+| `--success-text` | Something just worked, such as a copy |
 | `--on-color` | Text on `--accent` and `--danger` |
 | `--radius` / `--radius-card` / `--gap` / `--duration` | Corners, spacing, transitions |
 
@@ -58,7 +59,7 @@ over it. Shared pieces are in `src/components/`:
 | `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone |
 | `Conflicts` | `root`, `folder`, `files` | Files that changed here and in Drive, or in git when `folder` is "": keep this one, that one or both, for one file or all |
 | `PathActions` | `path`, `tabbable?` | Open in Explorer and Copy path. Goes beside every folder and full or partial path on screen |
-| `CopyButton` | `text`, `kind`, `tabbable?` | Copies a path or a web address. A path gets it from `PathActions` |
+| `CopyButton` | `text`, `kind`, `tabbable?` | Copies a path or a web address, and is a green tick for a moment after. A path gets it from `PathActions` |
 | `PathLine` | `path`, `label?` | A full path on a line of its own, with its `PathActions` |
 | `FileList` | `title`, `folder`, `files` | Files that need a mention, folded under a line that says why |
 | `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |

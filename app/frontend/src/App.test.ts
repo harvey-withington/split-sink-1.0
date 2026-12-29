@@ -175,7 +175,7 @@ test('every folder can be opened in Explorer, and its path copied', async () => 
   expect(bindings.ShowInExplorer).toHaveBeenCalledWith('D:\\video\\docs\\drafts')
   await userEvent.click(row.getByRole('button', { name: 'Copy the path D:\\video\\docs\\drafts' }))
   expect(bindings.CopyText).toHaveBeenCalledWith('D:\\video\\docs\\drafts')
-  expect(await screen.findByText('Path copied.')).toBeVisible()
+  expect(await row.findByRole('button', { name: 'Path copied.' })).toBeVisible()
   // A click on a button in a row doesn't fold it.
   const docs = screen.getByRole('treeitem', { name: 'docs' })
   await userEvent.click(within(docs).getByRole('button', { name: /^Open/ }))
@@ -408,7 +408,9 @@ test('the address of the online copy can be copied', async () => {
   const bindings = start({ ...base, request: request('project', root) })
   await userEvent.click(await button('Copy the address https://example.com/video.git'))
   expect(bindings.CopyText).toHaveBeenCalledWith('https://example.com/video.git')
-  expect(await screen.findByText('Address copied.')).toBeVisible()
+  expect(await button('Address copied.')).toBeVisible()
+  // The tick is there for a moment only.
+  await waitFor(() => expect(screen.queryByRole('button', { name: 'Address copied.' })).toBeNull(), { timeout: 2500 })
 })
 
 test('what was done from Explorer is shown with its project', async () => {

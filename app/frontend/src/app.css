@@ -18,6 +18,7 @@
   --accent-hover: #4f46e5;
   --accent-light: #818cf8;
   --accent-glow-3: rgb(99 102 241 / 14%);
+  --success-text: #4ade80;
   --warning-text: #fbbf24;
   --danger: #dc2626;
   --danger-text: #f87171;
@@ -49,6 +50,7 @@
   --accent-hover: #4e50b8;
   --accent-light: #5e60ce;
   --accent-glow-3: rgb(94 96 206 / 14%);
+  --success-text: #15803d;
   --warning-text: #92400e;
   --danger-text: #b91c1c;
   --shadow: 0 12px 40px rgb(9 30 66 / 25%);
