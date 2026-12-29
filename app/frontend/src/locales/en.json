@@ -75,9 +75,8 @@
   "folder.findTitle": "Where is {path} now?",
   "folder.inUse.one": "{count} file is in use and will be tried again at the next sync",
   "folder.inUse.other": "{count} files are in use and will be tried again at the next sync",
-  "folder.notHere": "Not on this PC. It isn't synced, so that is normal on a new PC. If you renamed or moved it here, show where it is, or its files go to git.",
-  "folder.notHereYet": "Not on this PC. Sync brings it from Drive, or asks first if it was here before.",
-  "folder.onItsWay": "Not on this PC yet. It is waiting for its turn to come from Drive.",
+  "folder.notHere": "This folder isn't synced, so it is normal not to have it on a new PC. If you renamed or moved it here, show where it is, or its files go to git.",
+  "folder.notHereYet": "Sync brings it from Drive, or asks first if it was here before.",
   "folder.progress": "{files} of {totalFiles} files, {bytes} of {totalBytes}",
   "folder.progressLabel": "Syncing {path}",
   "folder.stopTracking": "Take the folder out of git",
@@ -245,5 +244,6 @@
   "tree.inside.one": "{count} folder inside is set",
   "tree.inside.other": "{count} folders inside are set",
   "tree.insideHint": "To choose for this whole folder, set the folders inside it back to the default first.",
-  "tree.label": "Folders in {name}"
+  "tree.label": "Folders in {name}",
+  "tree.missing": "Not on this PC"
 }

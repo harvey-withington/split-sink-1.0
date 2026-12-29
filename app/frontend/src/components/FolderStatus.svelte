@@ -81,10 +81,9 @@
     {#if problem}<button onclick={find}>{t('folder.find')}</button>{/if}
     <button onclick={deleteToo}>{t(lost === 'here' ? 'folder.deleteThere' : 'folder.deleteHere')}</button>
   </div>
-{:else if missing && folder.to === 'cloud' && !problem}
+{:else if missing && folder.to === 'cloud' && folder.status === 'idle' && !problem}
   <!-- As it should be on a new PC. If the folder was here before, Sync asks where it went. -->
-  {#if folder.status === 'idle'}<p class="muted">{t('folder.notHereYet')}</p>{/if}
-  {#if folder.status === 'queued'}<p class="muted">{t('folder.onItsWay')}</p>{/if}
+  <p class="muted">{t('folder.notHereYet')}</p>
 {:else if missing && (folder.to === 'nowhere' || problem?.code === 'noDriveFolder')}
   <!-- Sync can't tell whether it was renamed. -->
   {#if !problem}<p class="muted">{t('folder.notHere')}</p>{/if}

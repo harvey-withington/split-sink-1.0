@@ -364,8 +364,15 @@ test('a project from Git is added like any other', async () => {
   await userEvent.click(await button('Add'))
   expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')
   expect(await screen.findByText(/uses the account work/)).toBeVisible()
-  expect(await screen.findByText(/Sync brings it from Drive/)).toBeVisible()
-  expect(await screen.findByText(/that is normal on a new PC/)).toBeVisible()
+  const row = await screen.findByRole('treeitem', { name: 'audio' })
+  expect(row).toHaveTextContent('Not on this PC')
+  expect(screen.queryByText(/Sync brings it from Drive/)).toBeNull()
+  await userEvent.click(row)
+  expect(screen.getByText(/Sync brings it from Drive/)).toBeVisible()
+  await userEvent.click(screen.getByRole('treeitem', { name: 'temp' }))
+  expect(screen.getByText(/normal not to have it on a new PC/)).toBeVisible()
+  expect(await button('Find the folder…')).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
 })
 
 test('folders still to come from Drive ask for nothing, and join the tree one by one', async () => {
@@ -374,13 +381,27 @@ test('folders still to come from Drive ask for nothing, and join the tree one by
   const here: Subfolder[] = []
   const project: Project = { ...video, status: 'syncing', folders: [footage, audio] }
   start({ ...base, projects: [project], request: request('project', root) }, { Subfolders: vi.fn(async () => [...here]) })
-  expect(await screen.findByText(/waiting for its turn/)).toBeVisible()
+  expect(await screen.findByRole('treeitem', { name: 'audio' })).toHaveTextContent('Not on this PC')
   expect(screen.queryByRole('button', { name: 'Find the folder…' })).toBeNull()
 
   here.push({ path: 'footage', name: 'footage', hasFolders: false })
   emit({ ...base, projects: [{ ...project, folders: [{ ...footage, status: 'synced' }, { ...audio, status: 'syncing' }] }] })
   expect(await screen.findByRole('treeitem', { name: 'footage' })).toBeVisible()
   expect(screen.queryByText(/Not on this PC/)).toBeNull()
+})
+
+test('folders that came while the project was folded are there when it opens', async () => {
+  const here: Subfolder[] = []
+  start({ ...base, request: request('project', root) }, { Subfolders: vi.fn(async () => [...here]) })
+  expect(await screen.findByRole('treeitem', { name: 'assets' })).toHaveTextContent('Not on this PC')
+  await userEvent.click(await button('video'))
+  here.push({ path: 'assets', name: 'assets', hasFolders: false })
+  emit({ ...base, projects: [{ ...video, folders: [{ ...assets, status: 'syncing' }] }] })
+  await tick()
+  emit(base)
+  await tick()
+  await userEvent.click(await button('video'))
+  await waitFor(() => expect(screen.getByRole('treeitem', { name: 'assets' })).not.toHaveTextContent('Not on this PC'))
 })
 
 test('one Sync does it all, with a note for git if there is one', async () => {

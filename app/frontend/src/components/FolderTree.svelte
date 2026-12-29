@@ -5,7 +5,7 @@
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
   import { app, errorText, type Folder, type Project, type Subfolder } from '../lib/bridge'
   import { t, tn } from '../lib/i18n'
-  import { ancestors, fullPath, missingFolders, parentOf, pathKey, treeRows, type TreeRow } from '../lib/tree'
+  import { ancestors, fullPath, parentOf, pathKey, treeRows, type TreeRow } from '../lib/tree'
   import { showToast } from '../lib/ui.svelte'
   import DestinationSelect from './DestinationSelect.svelte'
   import FolderStatus from './FolderStatus.svelte'
@@ -13,7 +13,7 @@
   import StatusMark from './StatusMark.svelte'
 
   // A project's folders, each loaded when the one above it is opened, with
-  // where it goes at the right.
+  // where it goes at the right. One that isn't on this PC keeps its place.
   interface Props {
     project: Project
     accounts: string[]
@@ -32,17 +32,25 @@
   let tree = $state<HTMLElement | null>(null)
 
   const rows = $derived(treeRows(children, open, project.folders))
-  const missing = $derived(missingFolders(children, project.folders))
   const tabStop = $derived(rows.some((row) => row.path === focused) ? focused : rows[0]?.path)
   const isOpen = (row: TreeRow) => open.has(pathKey(row.path))
 
+  /** Counts the times a folder was looked at, as an early answer may come late. */
+  const looks = new Map<string, number>()
+
   async function load(path: string): Promise<void> {
+    const look = (looks.get(pathKey(path)) ?? 0) + 1
+    looks.set(pathKey(path), look)
+    const isLatest = () => looks.get(pathKey(path)) === look
     try {
-      children.set(pathKey(path), await app().Subfolders(project.root, path))
+      const found = await app().Subfolders(project.root, path)
+      if (isLatest()) children.set(pathKey(path), found)
     } catch (err) {
+      if (!isLatest()) return
       children.set(pathKey(path), [])
-      // A folder with a destination in it is reported as missing instead.
-      if (!revealed.has(pathKey(path))) showToast(errorText(err), 'error')
+      // One that isn't on this PC says so in its row.
+      const missing = rows.some((row) => row.missing && pathKey(row.path) === pathKey(path))
+      if (!missing && !revealed.has(pathKey(path))) showToast(errorText(err), 'error')
     }
   }
 
@@ -51,17 +59,11 @@
     if (active) for (const path of ['', ...open]) void load(path)
   }
 
-  $effect(() => {
-    if (active && !children.has('')) void load('')
-  })
-
-  // A sync makes folders one after another, and each is shown as missing until
-  // the tree has looked again.
+  // A sync makes folders one after another, also while the tree is out of
+  // sight, and each is dimmed until the tree has looked again.
   const progress = $derived([project.status, ...project.folders.map((folder) => folder.status)].join())
-  let seen = ''
   $effect(() => {
-    if (seen && seen !== progress) untrack(refresh)
-    seen = progress
+    if (active && progress) untrack(refresh)
   })
 
   $effect(() => {
@@ -75,7 +77,7 @@
   })
 
   function toggle(row: TreeRow): void {
-    if (!row.hasFolders) return
+    if (!canOpen(row)) return
     if (open.delete(pathKey(row.path))) return
     open.add(pathKey(row.path))
     void load(row.path)
@@ -131,23 +133,15 @@
 
   const goesTo = (folder: Folder) =>
     folder.to === 'cloud' ? t('to.cloud', { account: folder.account }) : t('to.nowhere')
+  /** It isn't on this PC, and nothing is wrong: opening it says why. */
+  const explains = (row: TreeRow) =>
+    row.missing && row.route !== undefined && !hasStatus(row.route) && (row.route.to === 'nowhere' || row.route.status === 'idle')
+  const canOpen = (row: TreeRow) => row.hasFolders || explains(row)
   const hasStatus = (f: Folder) =>
     f.status === 'syncing' || f.problem !== null || f.emptied !== '' || f.tracked + f.inUse.length + f.conflicts.length > 0
 </script>
 
 <svelte:window onfocus={refresh} />
-
-{#each missing as folder (folder.path)}
-  <div class="missing">
-    <div class="line">
-      <span class="name path">{folder.path}</span>
-      {#if folder.to === 'cloud' && folder.status !== 'idle'}<StatusMark status={folder.status} />{/if}
-      <DestinationSelect {project} {accounts} path={folder.path} to={folder.to} account={folder.account} />
-      <PathActions path={fullPath(project.root, folder.path)} />
-    </div>
-    <FolderStatus root={project.root} {folder} missing />
-  </div>
-{/each}
 
 <div role="tree" aria-label={t('tree.label', { name: project.name })} bind:this={tree}>
   {#each rows as row, index (row.path)}
@@ -156,7 +150,7 @@
       role="treeitem"
       aria-label={row.name}
       aria-level={row.depth + 1}
-      aria-expanded={row.hasFolders ? isOpen(row) : undefined}
+      aria-expanded={canOpen(row) ? isOpen(row) : undefined}
       aria-selected={row.path === focused}
       tabindex={row.path === tabStop ? 0 : -1}
       style:--depth={row.depth}
@@ -164,10 +158,11 @@
       onkeydown={(event) => keydown(event, row, index)}
       onfocus={() => (focused = row.path)}
     >
-      <div class="line">
-        <span class={['chevron', { open: isOpen(row) }]}>{#if row.hasFolders}<ChevronRight size={14} />{/if}</span>
+      <div class={['line', { missing: row.missing }]}>
+        <span class={['chevron', { open: isOpen(row) }]}>{#if canOpen(row)}<ChevronRight size={14} />{/if}</span>
         <span class={['folder', { routed: row.route }]}><FolderIcon size={15} /></span>
         <span class="name">{row.name}</span>
+        {#if row.missing && row.route?.status !== 'syncing'}<span class="fixed">{t('tree.missing')}</span>{/if}
         {#if row.inherits}
           <span class="fixed" title={t('tree.inherits', { path: row.inherits.path })}>{goesTo(row.inherits)}</span>
         {:else if row.inside > 0}
@@ -184,13 +179,13 @@
         {/if}
         <PathActions path={fullPath(project.root, row.path)} tabbable={row.path === tabStop} />
       </div>
-      {#if row.route && hasStatus(row.route)}
-        <div class="status"><FolderStatus root={project.root} folder={row.route} /></div>
+      {#if row.route && (hasStatus(row.route) || (explains(row) && isOpen(row)))}
+        <div class="status"><FolderStatus root={project.root} folder={row.route} missing={row.missing} /></div>
       {/if}
     </div>
   {/each}
 </div>
-{#if children.get('')?.length === 0 && missing.length === 0}<p class="muted">{t('project.noFolders')}</p>{/if}
+{#if children.has('') && rows.length === 0}<p class="muted">{t('project.noFolders')}</p>{/if}
 
 <style>
   .item {
@@ -255,11 +250,12 @@
     user-select: text;
   }
 
-  .missing {
-    margin-bottom: 8px;
-    padding: 4px 6px 10px;
-    border: 1px solid var(--border);
-    border-radius: var(--radius);
+  .missing .name {
+    color: var(--text-muted);
+  }
+
+  .missing .folder {
+    opacity: 0.5;
   }
 
   @media (prefers-reduced-motion: reduce) {

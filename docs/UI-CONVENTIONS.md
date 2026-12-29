@@ -55,7 +55,7 @@ over it. Shared pieces are in `src/components/`:
 |---|---|---|
 | `Rail` | `settingsOpen`, `onprojects`, `onsettings` | The icons at the left |
 | `ProjectCard` | `project`, `accounts`, `open`, `reveal`, `ontoggle`, `onsettings` | Folds to a one-line summary with the one Sync button. Loads nothing until it is open and on screen: there can be hundreds |
-| `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out |
+| `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out. A folder that isn't on this PC keeps its place, dimmed, and says more when opened: nothing about a folder is shown outside the tree |
 | `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone. *Find the folder…* is there only when it may have been renamed on this PC |
 | `Conflicts` | `root`, `folder`, `files` | Files that changed here and in Drive, or in git when `folder` is "": keep this one, that one or both, for one file or all |
 | `PathActions` | `path`, `tabbable?` | Open in Explorer and Copy path. Goes beside every folder and full or partial path on screen |

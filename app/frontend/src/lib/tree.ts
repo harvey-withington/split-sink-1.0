@@ -5,6 +5,8 @@ import type { Folder, Subfolder } from './bridge'
 
 export interface TreeRow extends Subfolder {
   depth: number
+  /** The project gives it, or a folder in it, a destination, but it isn't on this PC. */
+  missing: boolean
   /** Its own destination, if it has one. */
   route?: Folder
   /** The folder above whose destination it shares. */
@@ -30,6 +32,22 @@ export function ancestors(path: string): string[] {
 
 const isInside = (path: string, folder: string): boolean => pathKey(path).startsWith(`${pathKey(folder)}/`)
 
+const byName = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' })
+
+/** The folders in parent: those on this PC, and those only the project knows of. */
+function foldersIn(here: readonly Subfolder[], folders: readonly Folder[], parent: string) {
+  const found = new Map(here.map((folder) => [pathKey(folder.path), { ...folder, missing: false }]))
+  for (const { path } of folders) {
+    if (parent && !isInside(path, parent)) continue
+    const start = parent ? parent.length + 1 : 0
+    const name = path.slice(start).split('/')[0]
+    const folder = path.slice(0, start + name.length)
+    if (found.has(pathKey(folder))) continue
+    found.set(pathKey(folder), { path: folder, name, hasFolders: folder !== path, missing: true })
+  }
+  return [...found.values()].sort((a, b) => byName.compare(a.name, b.name))
+}
+
 /** The rows to show. children is by pathKey of the parent, "" for the project. */
 export function treeRows(
   children: ReadonlyMap<string, Subfolder[]>,
@@ -38,7 +56,9 @@ export function treeRows(
   parent = '',
   depth = 0,
 ): TreeRow[] {
-  return (children.get(pathKey(parent)) ?? []).flatMap((folder) => [
+  const here = children.get(pathKey(parent))
+  if (!here) return [] // not looked at yet
+  return foldersIn(here, folders, parent).flatMap((folder) => [
     {
       ...folder,
       depth,
@@ -48,12 +68,4 @@ export function treeRows(
     },
     ...(open.has(pathKey(folder.path)) ? treeRows(children, open, folders, folder.path, depth + 1) : []),
   ])
-}
-
-/** The routed folders that aren't where the project says they are. */
-export function missingFolders(children: ReadonlyMap<string, Subfolder[]>, folders: readonly Folder[]): Folder[] {
-  return folders.filter((folder) => {
-    const siblings = children.get(pathKey(parentOf(folder.path)))
-    return siblings !== undefined && !siblings.some((s) => pathKey(s.path) === pathKey(folder.path))
-  })
 }

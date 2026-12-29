@@ -1,5 +1,5 @@
 import type { Folder, Subfolder } from './bridge'
-import { ancestors, missingFolders, treeRows } from './tree'
+import { ancestors, treeRows } from './tree'
 
 const sub = (path: string, hasFolders = false): Subfolder => ({ path, name: path.split('/').at(-1) ?? path, hasFolders })
 const routed = (path: string): Folder => ({
@@ -30,10 +30,19 @@ test('shows what is open, and where each folder stands', () => {
   expect(treeRows(children, new Set(), []).map((r) => r.path)).toEqual(['Media', 'media2'])
 })
 
-test('a routed folder is missing only once its parent was looked at', () => {
-  const folders = [routed('gone'), routed('MEDIA'), routed('media2/deep')]
-  expect(missingFolders(children, folders).map((f) => f.path)).toEqual(['gone'])
-  expect(missingFolders(new Map(), folders)).toEqual([])
+test('a routed folder that is not on this PC keeps its place, once its parent was looked at', () => {
+  const folders = [routed('gone'), routed('MEDIA'), routed('media2/deep'), routed('old/a/b')]
+  const at = (open: string[], known = children) =>
+    treeRows(known, new Set(open), folders).map((r) => [r.path, r.missing, r.route?.path, r.inside])
+  expect(at([])).toEqual([
+    ['gone', true, 'gone', 0],
+    ['Media', false, 'MEDIA', 0],
+    ['media2', false, undefined, 1],
+    ['old', true, undefined, 1],
+  ])
+  const looked = new Map([...children, ['old', []], ['old/a', []]])
+  expect(at(['old', 'old/a'], looked).slice(-3).map((r) => r[0])).toEqual(['old', 'old/a', 'old/a/b'])
+  expect(at([], new Map())).toEqual([])
 })
 
 test('lists the folders above a folder', () => {
