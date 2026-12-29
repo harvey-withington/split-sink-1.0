@@ -128,10 +128,13 @@ func (s *Syncer) listed(root string) string {
 
 // Changes is what the next sync would save in git.
 type Changes struct {
-	GitMissing bool             `json:"gitMissing"`
-	Repo       bool             `json:"repo"`
-	Remote     bool             `json:"remote"`
-	Files      []gitrepo.Change `json:"files"`
+	GitMissing bool `json:"gitMissing"`
+	Repo       bool `json:"repo"`
+	// Online is the address of the online copy, or "". OnThisPC means that it is
+	// only another folder here.
+	Online   string           `json:"online"`
+	OnThisPC bool             `json:"onThisPC"`
+	Files    []gitrepo.Change `json:"files"`
 }
 
 // Changes lists the files at root that have changed since they were last saved
@@ -158,7 +161,7 @@ func (s *Syncer) Changes(ctx context.Context, root string) (Changes, error) {
 			return v, err
 		}
 	}
-	if v.Remote, err = repo.HasRemote(ctx); err != nil {
+	if v.Online, v.OnThisPC, err = repo.Online(ctx); err != nil {
 		return v, err
 	}
 	files, err := repo.Changes(ctx)

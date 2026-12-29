@@ -1,24 +1,31 @@
 <script lang="ts">
-  import { app, type GitHubOffer } from '../lib/bridge'
+  import { app, type GitHubOffer, type Project } from '../lib/bridge'
   import { t } from '../lib/i18n'
   import { attempt } from '../lib/ui.svelte'
+  import PathActions from './PathActions.svelte'
 
-  // Gives a project's repository an online copy: a new one on GitHub, or one
-  // that is there. Go then syncs.
+  // Where a project's online copy is, and how to give it one or another: new on
+  // GitHub, or one that is there. Go then syncs.
   interface Props {
-    root: string
+    project: Project
+    /** Of the online copy; '' if there is none. */
+    address: string
+    onThisPC: boolean
     onconnected: () => void
   }
 
-  let { root, onconnected }: Props = $props()
+  let { project, address: current, onThisPC, onconnected }: Props = $props()
 
   let offer = $state<GitHubOffer | null>(null)
   let entering = $state(false)
+  let changing = $state(false)
   let address = $state('')
   let isPublic = $state(false)
   /** What is being waited for. */
   let waiting = $state<'' | 'signIn' | 'connect'>('')
   let cancelled = false
+
+  const root = $derived(project.root)
 
   async function wait(what: 'signIn' | 'connect', action: () => Promise<void>): Promise<boolean> {
     waiting = what
@@ -41,7 +48,16 @@
         ? app().CreateOnGitHub(root, offer.name.trim(), !isPublic)
         : app().ConnectOnline(root, address.trim()),
     )
-    if (done) onconnected()
+    if (!done) return
+    close()
+    onconnected()
+  }
+
+  function close(): void {
+    offer = null
+    entering = false
+    changing = false
+    address = ''
   }
 
   function cancel(): void {
@@ -50,12 +66,20 @@
       void attempt(() => app().CancelOnline())
       return
     }
-    offer = null
-    entering = false
+    close()
   }
 </script>
 
-<p>{t('online.none')}</p>
+{#if current}
+  <p class="row">
+    <span>{t(onThisPC ? 'online.folder' : 'online.at')} <span class="path">{current}</span>{#if onThisPC}{' '}<PathActions path={current} />{/if}</span>
+    {#if !changing}<button disabled={project.status === 'syncing'} onclick={() => (changing = true)}>{t('online.change')}</button>{/if}
+  </p>
+  {#if onThisPC}<p class="muted">{t('online.folderHint')}</p>{/if}
+  {#if changing}<p class="muted">{t('online.changeHint')}</p>{/if}
+{:else}
+  <p>{t('online.none')}</p>
+{/if}
 
 {#if offer || entering}
   <form onsubmit={connect}>
@@ -73,14 +97,14 @@
       {/if}
     </fieldset>
   </form>
-{:else}
+{:else if !current || changing}
   <div class="row">
     <button disabled={waiting !== ''} onclick={signIn}>{t('online.createEllipsis')}</button>
     <button disabled={waiting !== ''} onclick={() => (entering = true)}>{t('online.useAddress')}</button>
   </div>
 {/if}
 {#if waiting}<p class="muted" role="status">{t(`online.${waiting}Waiting`)}</p>{/if}
-{#if waiting || offer || entering}<button class="cancel" onclick={cancel}>{t('cancel')}</button>{/if}
+{#if waiting || offer || entering || changing}<button class="cancel" onclick={cancel}>{t('cancel')}</button>{/if}
 
 <style>
   p {

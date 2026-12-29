@@ -157,7 +157,10 @@ export interface GitHubOffer {
 export interface Changes {
   gitMissing: boolean
   repo: boolean
-  remote: boolean
+  /** The address of the online copy, or ''. */
+  online: string
+  /** That is only another folder on this PC. */
+  onThisPC: boolean
   files: Change[]
 }
 

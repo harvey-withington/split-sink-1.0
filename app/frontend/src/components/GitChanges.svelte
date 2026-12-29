@@ -82,7 +82,7 @@
         <input aria-label={t('git.note')} placeholder={t('git.note')} bind:value={note} />
       </form>
     {/if}
-    {#if !changes.remote}<OnlineCopy root={project.root} onconnected={load} />{/if}
+    <OnlineCopy {project} address={changes.online} onThisPC={changes.onThisPC} onconnected={load} />
   {/if}
 </div>
 

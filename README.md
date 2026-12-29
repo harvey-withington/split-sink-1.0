@@ -63,7 +63,7 @@ A project in git needs an online copy to be safe, and to reach your other PCs. U
 **Everything else, in git** in the window, choose **Create it on GitHub…**, or
 **Use an existing address…** for an empty repository anywhere. For GitHub, Split Sink
 uses the login that Git has, or that of the `gh` tool. If there is none, Git opens a
-window to sign in.
+window to sign in. **Change…** moves a project to another online copy.
 
 ### On another PC
 

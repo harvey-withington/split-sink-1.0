@@ -62,7 +62,7 @@ over it. Shared pieces are in `src/components/`:
 | `FileList` | `title`, `folder`, `files` | Files that need a mention, folded under a line that says why |
 | `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
 | `GitChanges` | `project`, `active`, `note` (bindable), `onsync` | What the next sync saves in git, and an optional note. Enter syncs |
-| `OnlineCopy` | `root`, `onconnected` | Creates a repository on GitHub or connects one that exists, then syncs |
+| `OnlineCopy` | `project`, `address`, `onThisPC`, `onconnected` | Shows where the online copy is. Creates one on GitHub or connects one that exists, also in place of another, then syncs |
 | `FoldToolbar` | `single`, `disabled?`, `onexpand`, `oncollapse`, `ontogglemode` | Beside any list that folds, with an `Accordion` |
 | `SettingsTabs` | `tabs`, `active`, `onselect` | |
 | `SettingsFold` | `id`, `title`, `summary`, `warn?` | A section of a settings tab; the summary says how it is set |

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -25,8 +26,32 @@ func TestConnect(t *testing.T) {
 	if err := r.Push(t.Context()); err != nil {
 		t.Fatal(err)
 	}
-	if err := r.Connect(t.Context(), online); !errors.Is(err, ErrConnected) {
-		t.Errorf("twice: %v", err)
+	if address, local, err := r.Online(t.Context()); err != nil || address != online || !local {
+		t.Errorf("online: %q %v %v", address, local, err)
+	}
+
+	// Another one takes its place, but not if there is something wrong with it.
+	if err := r.Connect(t.Context(), filepath.Join(online, "nothing")); err == nil || r.must(t, "remote", "get-url", "origin") != online {
+		t.Errorf("a bad address lost the good one: %v", err)
+	}
+	next := t.TempDir()
+	r.must(t, "init", "--quiet", "--bare", next)
+	if err := r.Connect(t.Context(), next); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Fetch(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if err := r.Push(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	branch := r.must(t, "symbolic-ref", "--short", "HEAD")
+	if got := r.must(t, "ls-remote", next, "refs/heads/"+branch); !strings.HasPrefix(got, r.must(t, "rev-parse", "HEAD")) {
+		t.Errorf("the new one has %q", got)
+	}
+	r.must(t, "remote", "set-url", "origin", "https://ann:secret@example.com/film.git")
+	if address, local, err := r.Online(t.Context()); err != nil || address != "https://example.com/film.git" || local {
+		t.Errorf("online: %q %v %v", address, local, err)
 	}
 	if err := other.Connect(t.Context(), online); !errors.Is(err, ErrOtherContent) {
 		t.Errorf("another project's: %v", err)

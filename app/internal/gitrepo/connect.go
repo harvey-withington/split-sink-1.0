@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -12,32 +14,52 @@ var (
 	// ErrPartOfBigger means that connecting the project would push files
 	// outside it too.
 	ErrPartOfBigger = errors.New("the project is inside a bigger git repository; connect that one with git itself")
-	// ErrConnected means there already is an online copy.
-	ErrConnected = errors.New("this project has an online copy already")
 	// ErrOtherContent means the repository online isn't this project's.
 	ErrOtherContent = errors.New("that repository already has files that aren't from this project; use an empty one, without even a README")
 )
 
+// Online is the address of the project's online copy, without any login in it,
+// or "". It is local if that is a folder on this PC.
+func (r *Repo) Online(ctx context.Context) (address string, local bool, err error) {
+	name, err := r.remote(ctx)
+	if errors.Is(err, ErrNoRemote) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, err
+	}
+	out, err := r.git(ctx, "remote", "get-url", "--", name)
+	if err != nil {
+		return "", false, err
+	}
+	address = strings.TrimSpace(out)
+	if u, err := url.Parse(address); err == nil && (u.Scheme == "https" || u.Scheme == "http") {
+		u.User = nil
+		address = u.String()
+	}
+	if filepath.VolumeName(address) != "" && !strings.HasPrefix(filepath.FromSlash(address), `\\`) {
+		return filepath.FromSlash(address), true, nil
+	}
+	return address, false, nil
+}
+
 // CanConnect reports, as an error, why the project can't get an online copy.
-func (r *Repo) CanConnect(ctx context.Context) error {
+func (r *Repo) CanConnect() error {
 	if r.prefix != "" {
 		return ErrPartOfBigger
 	}
-	names, err := r.git(ctx, "remote")
-	if err == nil && strings.TrimSpace(names) != "" {
-		err = ErrConnected
-	}
-	return err
+	return nil
 }
 
 // Connect makes the repository at address the project's online copy. It must
-// be empty, or hold versions of this same project. Nothing is pushed yet.
+// be empty, or hold versions of this same project. It takes the place of the
+// one there was, which isn't changed itself. Nothing is pushed yet.
 func (r *Repo) Connect(ctx context.Context, address string) error {
 	address = strings.TrimSpace(address)
 	if _, err := CloneName(address); err != nil {
 		return err
 	}
-	if err := r.CanConnect(ctx); err != nil {
+	if err := r.CanConnect(); err != nil {
 		return err
 	}
 	// After "--", an address can't be taken for an option.
@@ -50,8 +72,28 @@ func (r *Repo) Connect(ctx context.Context, address string) error {
 			return err
 		}
 	}
-	_, err = r.git(ctx, "remote", "add", "--", "origin", address)
-	return err
+	ctx = context.WithoutCancel(ctx) // not without any
+	name, err := r.remote(ctx)
+	if errors.Is(err, ErrNoRemote) {
+		_, err = r.git(ctx, "remote", "add", "--", "origin", address)
+		return err
+	}
+	if err != nil {
+		return err
+	}
+	old, err := r.git(ctx, "remote", "get-url", "--", name)
+	if err != nil {
+		return err
+	}
+	// Not "set-url": what git knows of the old one's versions has to go too.
+	if _, err := r.git(ctx, "remote", "remove", name); err != nil {
+		return err
+	}
+	if _, err = r.git(ctx, "remote", "add", "--", name, address); err != nil {
+		_, undo := r.git(ctx, "remote", "add", "--", name, strings.TrimSpace(old))
+		return errors.Join(err, undo)
+	}
+	return nil
 }
 
 // shares fails unless the repository at address has a version in common with

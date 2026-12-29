@@ -301,7 +301,7 @@ func TestChangesAndRename(t *testing.T) {
 	if list := s.Projects(); len(list) != 1 || len(list[0].Folders) != 1 || list[0].Status != Idle {
 		t.Errorf("listed before a sync: %+v", list)
 	}
-	if c, err := s.Changes(t.Context(), root); err != nil || !c.Repo || c.Remote || len(c.Files) != 3 {
+	if c, err := s.Changes(t.Context(), root); err != nil || !c.Repo || c.Online != "" || len(c.Files) != 3 {
 		t.Errorf("changes: %+v %v", c, err)
 	}
 	s.syncNow(t, root)

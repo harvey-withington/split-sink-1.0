@@ -123,7 +123,7 @@ func connectable(ctx context.Context, root string) (*gitrepo.Repo, error) {
 	if err != nil {
 		return nil, err
 	}
-	return repo, repo.CanConnect(ctx)
+	return repo, repo.CanConnect()
 }
 
 // withGitHubLogin calls use with Git's own login for GitHub. If that has

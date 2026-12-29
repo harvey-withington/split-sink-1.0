@@ -112,7 +112,7 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     SyncAll: done(),
     SetPaused: done(),
     Forget: done(),
-    Changes: vi.fn(async () => ({ gitMissing: false, repo: true, remote: true, files: [] })),
+    Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online: 'https://example.com/video.git', onThisPC: false, files: [] })),
     ...overrides,
   }
   window.go = { main: { App: bindings } }
@@ -359,7 +359,7 @@ test('one Sync does it all, with a note for git if there is one', async () => {
   const files = [{ path: 'notes.txt', kind: 'added' as const, size: 5 }]
   const bindings = start(
     { ...base, request: request('project', root) },
-    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, remote: true, files })) },
+    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online: 'https://example.com/video.git', onThisPC: false, files })) },
   )
   expect(await screen.findByText('1 changed file')).toBeVisible()
   const sync = await button('Sync video')
@@ -374,20 +374,34 @@ test('one Sync does it all, with a note for git if there is one', async () => {
 test('a project gets an online copy, on GitHub or anywhere', async () => {
   const bindings = start(
     { ...base, request: request('project', root) },
-    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, remote: false, files: [] })) },
+    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online: '', onThisPC: false, files: [] })) },
   )
   await userEvent.click(await button('Use an existing address…'))
   await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
   await userEvent.click(await button('Connect and sync'))
   expect(bindings.ConnectOnline).toHaveBeenCalledWith(root, 'https://example.com/video.git')
-  await userEvent.click(await button('Cancel'))
-  expect(bindings.CancelOnline).not.toHaveBeenCalled()
 
   await userEvent.click(await button('Create it on GitHub…'))
   expect(await screen.findByText(/GitHub account ann/)).toBeVisible()
   expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
   await userEvent.click(await button('Create and sync'))
   expect(bindings.CreateOnGitHub).toHaveBeenCalledWith(root, 'video', true)
+})
+
+test('the online copy is shown, and can be changed', async () => {
+  const online = 'D:\\copies\\video.git'
+  const bindings = start(
+    { ...base, request: request('project', root) },
+    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online, onThisPC: true, files: [] })) },
+  )
+  expect(await screen.findByText(online)).toBeVisible()
+  expect(screen.getByText(/If this PC is lost/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Create it on GitHub…' })).toBeNull()
+  await userEvent.click(await button('Change…'))
+  await userEvent.click(await button('Create it on GitHub…'))
+  await userEvent.click(await button('Create and sync'))
+  expect(bindings.CreateOnGitHub).toHaveBeenCalledWith(root, 'video', true)
+  expect(await button('Change…')).toBeVisible()
 })
 
 test('conflicts are settled one by one or all at once', async () => {
