@@ -1,7 +1,7 @@
 <script lang="ts">
-  import { app, type Changes, type Project } from '../lib/bridge'
+  import { app, type Change, type Changes, type Project } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
-  import { t, tn } from '../lib/i18n'
+  import { t, tn, type MessageKey } from '../lib/i18n'
   import { fullPath } from '../lib/tree'
   import { attempt } from '../lib/ui.svelte'
   import OnlineCopy from './OnlineCopy.svelte'
@@ -26,6 +26,20 @@
   /** Where the folders go decides what git gets, and a sync changes it all. */
   const affects = $derived([project.status, ...project.folders.map((f) => `${f.path} ${f.to} ${f.tracked}`)].join('\n'))
   const count = $derived(changes?.files.length ?? 0)
+  const folderCount = $derived(changes?.files.filter((change) => change.folder).length ?? 0)
+  const summary = $derived(
+    [
+      count > folderCount && tn('git.changes', count - folderCount),
+      folderCount > 0 && tn('git.folderChanges', folderCount),
+    ]
+      .filter(Boolean)
+      .join(', '),
+  )
+
+  function label({ folder, kind }: Change): MessageKey {
+    if (folder) return kind === 'deleted' ? 'git.deletedFolder' : 'git.addedFolder'
+    return `git.${kind}`
+  }
 
   const load = () =>
     attempt(async () => {
@@ -65,13 +79,13 @@
       <p class="muted">{t('git.nothing')}</p>
     {:else}
       <details>
-        <summary>{tn('git.changes', count)}</summary>
+        <summary>{summary}</summary>
         <ul>
-          {#each changes.files.slice(0, listed) as change (change.path)}
+          {#each changes.files.slice(0, listed) as change (`${change.folder} ${change.path}`)}
             <li>
-              <span class="muted">{t(`git.${change.kind}`)}</span>
+              <span class="muted">{t(label(change))}</span>
               <span class="path">{change.path}</span>
-              {#if change.kind !== 'deleted'}<span class="muted">{formatBytes(change.size)}</span>{/if}
+              {#if change.kind !== 'deleted' && !change.folder}<span class="muted">{formatBytes(change.size)}</span>{/if}
               <PathActions path={fullPath(project.root, change.path)} />
             </li>
           {/each}

@@ -145,6 +145,8 @@ export interface Choice {
 
 export interface Change extends FileSize {
   kind: 'added' | 'modified' | 'deleted'
+  /** An empty folder, not a file. */
+  folder: boolean
 }
 
 /** Where a new repository on GitHub would go; account is '' if cancelled. */

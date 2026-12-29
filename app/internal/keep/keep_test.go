@@ -21,7 +21,7 @@ func TestFolders(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, folder := range []string{"plan", "a/b/c", "skipped/x", "build/x", "module/x"} {
+	for _, folder := range []string{"plan", "a/b/c", "skipped/x", "build/x", "module/x", ".git/refs/tags"} {
 		if err := os.MkdirAll(filepath.Join(root, folder), 0o755); err != nil {
 			t.Fatal(err)
 		}

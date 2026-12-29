@@ -35,6 +35,37 @@ type Rules struct {
 // those that have something else in them by now. The root itself needs none.
 func Folders(root string, rules Rules) error {
 	var errs []error
+	note := func(err error) { errs = append(errs, err) }
+	err := walk(root, rules, visitor{
+		empty:      func(folder string) { note(mark(filepath.Join(root, filepath.FromSlash(folder)))) },
+		marked:     func(file string, remove bool) { note(tend(file, remove)) },
+		unreadable: note,
+	})
+	return errors.Join(append(errs, err)...)
+}
+
+// Empty lists the folders that Folders would give a file, and changes nothing.
+// It passes over those that can't be read.
+func Empty(root string, rules Rules) ([]string, error) {
+	var found []string
+	err := walk(root, rules, visitor{
+		empty:      func(folder string) { found = append(found, folder) },
+		marked:     func(string, bool) {},
+		unreadable: func(error) {},
+	})
+	return found, err
+}
+
+// visitor is told what walk finds.
+type visitor struct {
+	empty func(folder string)
+	// marked gets the full path of a file called Name, and whether its folder
+	// can do without.
+	marked     func(file string, remove bool)
+	unreadable func(err error)
+}
+
+func walk(root string, rules Rules, visit visitor) error {
 	for level := []string{""}; len(level) > 0; {
 		var next []string
 		for _, folder := range level {
@@ -44,7 +75,7 @@ func Folders(root string, rules Rules) error {
 				continue // deleted meanwhile
 			}
 			if err != nil {
-				errs = append(errs, err)
+				visit.unreadable(err)
 				continue
 			}
 			if folder != "" && slices.ContainsFunc(entries, func(e os.DirEntry) bool { return e.Name() == ".git" }) {
@@ -54,6 +85,8 @@ func Folders(root string, rules Rules) error {
 			var paths []string
 			for _, entry := range entries {
 				switch name := path.Join(folder, entry.Name()); {
+				case entry.Name() == ".git":
+					// Git's own, in the root.
 				case entry.Name() == Name:
 					marked = true
 				case !entry.IsDir():
@@ -63,7 +96,7 @@ func Folders(root string, rules Rules) error {
 				}
 			}
 			if folder != "" && len(entries) == 0 {
-				errs = append(errs, mark(full))
+				visit.empty(folder)
 				continue
 			}
 			// Only folders matter here, unless there is a file of ours.
@@ -83,12 +116,12 @@ func Folders(root string, rules Rules) error {
 				}
 			}
 			if marked {
-				errs = append(errs, tend(filepath.Join(full, Name), folder == "" || len(paths) > 0))
+				visit.marked(filepath.Join(full, Name), folder == "" || len(paths) > 0)
 			}
 		}
 		level = next
 	}
-	return errors.Join(errs...)
+	return nil
 }
 
 func mark(folder string) error {

@@ -356,7 +356,7 @@ test('a project from Git is added like any other', async () => {
 })
 
 test('one Sync does it all, with a note for git if there is one', async () => {
-  const files = [{ path: 'notes.txt', kind: 'added' as const, size: 5 }]
+  const files = [{ path: 'notes.txt', kind: 'added' as const, folder: false, size: 5 }]
   const bindings = start(
     { ...base, request: request('project', root) },
     { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online: 'https://example.com/video.git', onThisPC: false, files })) },
@@ -386,6 +386,22 @@ test('a project gets an online copy, on GitHub or anywhere', async () => {
   expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
   await userEvent.click(await button('Create and sync'))
   expect(bindings.CreateOnGitHub).toHaveBeenCalledWith(root, 'video', true)
+})
+
+test('changed folders are counted apart from files', async () => {
+  const files = [
+    { path: 'plan', kind: 'added' as const, folder: true, size: 0 },
+    { path: 'old', kind: 'deleted' as const, folder: true, size: 0 },
+    { path: 'notes.txt', kind: 'modified' as const, folder: false, size: 5 },
+  ]
+  const online = 'https://example.com/video.git'
+  start(
+    { ...base, request: request('project', root) },
+    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online, onThisPC: false, files })) },
+  )
+  await userEvent.click(await screen.findByText('1 changed file, 2 changed folders'))
+  expect(screen.getByText('New folder')).toBeVisible()
+  expect(screen.getByText('Deleted folder')).toBeVisible()
 })
 
 test('the online copy is shown, and can be changed', async () => {
