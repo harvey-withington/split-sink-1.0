@@ -57,6 +57,14 @@ It works both ways, for Google Drive and git alike:
 Files you add on Google Drive's website aren't synced: Google only shows
 Split Sink what it uploaded itself.
 
+### An online copy
+
+A project in git needs an online copy to be safe, and to reach your other PCs. Under
+**Everything else, in git** in the window, choose **Create it on GitHub…**, or
+**Use an existing address…** for an empty repository anywhere. For GitHub, Split Sink
+uses the login that Git has, or that of the `gh` tool. If there is none, Git opens a
+window to sign in.
+
 ### On another PC
 
 The project file goes to git with everything else, and says which folder is where in

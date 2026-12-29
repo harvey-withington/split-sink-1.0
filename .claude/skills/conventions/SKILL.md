@@ -22,6 +22,8 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
 - A login goes to Windows Credential Manager and nowhere else: never a file, a
   log or an error message. Nothing in a project folder holds an account's
   address.
+- Only `github` talks to GitHub's API, with the login that Git or `gh` has. That
+  login is read when needed, and never kept, logged or put in an error.
 - There is one Sync, both ways (`docs/decisions/0003-one-two-way-sync.md`). It
   never loses a file: what it replaces or deletes is kept, a deletion needs the
   memory as proof, and a doubt is a question to the user. The whole policy is

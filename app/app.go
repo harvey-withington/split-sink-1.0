@@ -74,6 +74,7 @@ type App struct {
 	announce     map[string]bool // roots whose next result is a notification
 	cancelSignIn context.CancelFunc
 	cancelClone  context.CancelFunc
+	cancelOnline context.CancelFunc
 }
 
 // NewApp makes the app for a first launch. It must have no effects: a second

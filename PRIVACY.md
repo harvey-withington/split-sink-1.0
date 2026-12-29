@@ -39,7 +39,9 @@ including the Limited Use requirements.
 
 - If a project has an online git copy, such as on GitHub, the app uses the Git
   on your PC to clone the project, get its versions and send yours when you
-  sync. Versions carry the name and email
+  sync. If you ask it to create a repository on GitHub, it uses the
+  GitHub login that Git, or GitHub's `gh` tool, has on your PC. It sends that login
+  only to GitHub, along with the name you choose, and doesn't keep it. Versions carry the name and email
   address in your git settings.
 - The app's window is drawn by Microsoft Edge WebView2, a part of Windows that
   is covered by Microsoft's own privacy statement.

@@ -147,6 +147,12 @@ export interface Change extends FileSize {
   kind: 'added' | 'modified' | 'deleted'
 }
 
+/** Where a new repository on GitHub would go; account is '' if cancelled. */
+export interface GitHubOffer {
+  account: string
+  name: string
+}
+
 /** What the next sync would save in git. */
 export interface Changes {
   gitMissing: boolean
@@ -173,6 +179,10 @@ export interface AppBindings {
   Inspect(folder: string, root: string): Promise<FolderInfo>
   Route(choice: Choice): Promise<void>
   MakeRepo(root: string): Promise<void>
+  OfferGitHub(root: string): Promise<GitHubOffer>
+  CreateOnGitHub(root: string, name: string, isPrivate: boolean): Promise<void>
+  ConnectOnline(root: string, address: string): Promise<void>
+  CancelOnline(): Promise<void>
   MoveFolder(root: string, path: string, folder: string): Promise<void>
   StopTracking(root: string, path: string): Promise<void>
   /** Settles conflicts in a folder, or in git with ''. */

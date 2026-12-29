@@ -4,6 +4,7 @@
   import { t, tn } from '../lib/i18n'
   import { fullPath } from '../lib/tree'
   import { attempt } from '../lib/ui.svelte'
+  import OnlineCopy from './OnlineCopy.svelte'
   import PathActions from './PathActions.svelte'
 
   // What the next sync saves in git, with room for a note about it.
@@ -81,7 +82,7 @@
         <input aria-label={t('git.note')} placeholder={t('git.note')} bind:value={note} />
       </form>
     {/if}
-    {#if !changes.remote}<p class="muted">{t('git.staysHere')}</p>{/if}
+    {#if !changes.remote}<OnlineCopy root={project.root} onconnected={load} />{/if}
   {/if}
 </div>
 

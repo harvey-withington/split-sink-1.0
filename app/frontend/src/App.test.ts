@@ -96,6 +96,10 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     Inspect: vi.fn(async () => plain),
     Route: done(),
     MakeRepo: done(),
+    OfferGitHub: vi.fn(async () => ({ account: 'ann', name: 'video' })),
+    CreateOnGitHub: done(),
+    ConnectOnline: done(),
+    CancelOnline: done(),
     MoveFolder: done(),
     StopTracking: done(),
     Resolve: done(),
@@ -365,6 +369,25 @@ test('one Sync does it all, with a note for git if there is one', async () => {
   await userEvent.click(sync)
   expect(bindings.Sync).toHaveBeenLastCalledWith(root, 'First cut')
   await waitFor(() => expect(screen.getByLabelText('What changed? (optional)')).toHaveValue(''))
+})
+
+test('a project gets an online copy, on GitHub or anywhere', async () => {
+  const bindings = start(
+    { ...base, request: request('project', root) },
+    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, remote: false, files: [] })) },
+  )
+  await userEvent.click(await button('Use an existing address…'))
+  await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
+  await userEvent.click(await button('Connect and sync'))
+  expect(bindings.ConnectOnline).toHaveBeenCalledWith(root, 'https://example.com/video.git')
+  await userEvent.click(await button('Cancel'))
+  expect(bindings.CancelOnline).not.toHaveBeenCalled()
+
+  await userEvent.click(await button('Create it on GitHub…'))
+  expect(await screen.findByText(/GitHub account ann/)).toBeVisible()
+  expect(screen.getByRole('radio', { name: /^Private/ })).toBeChecked()
+  await userEvent.click(await button('Create and sync'))
+  expect(bindings.CreateOnGitHub).toHaveBeenCalledWith(root, 'video', true)
 })
 
 test('conflicts are settled one by one or all at once', async () => {
