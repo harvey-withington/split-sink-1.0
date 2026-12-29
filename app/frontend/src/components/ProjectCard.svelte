@@ -1,16 +1,17 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
-  import Download from '@lucide/svelte/icons/download'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-  import { app, isBusy, type Project } from '../lib/bridge'
+  import { app, type Project } from '../lib/bridge'
   import { onScreen } from '../lib/attachments'
   import { formatTime } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { attempt, confirmAction } from '../lib/ui.svelte'
+  import Conflicts from './Conflicts.svelte'
+  import FileList from './FileList.svelte'
   import FolderTree from './FolderTree.svelte'
+  import GitChanges from './GitChanges.svelte'
   import PathActions from './PathActions.svelte'
   import ProblemText from './ProblemText.svelte'
-  import SaveVersion from './SaveVersion.svelte'
   import StatusMark from './StatusMark.svelte'
 
   // One project: a line that sums it up, and all of it once it is open. The
@@ -20,22 +21,22 @@
     project: Project
     accounts: string[]
     open: boolean
-    /** Bring it into view; with 'version', at the note for a new version. */
-    reveal?: 'project' | 'version'
+    /** Bring it into view. */
+    reveal: boolean
     ontoggle: () => void
-    onconnect: () => void
+    onsettings: (tab: 'accounts' | 'git') => void
   }
 
-  let { project, accounts, open, reveal, ontoggle, onconnect }: Props = $props()
+  let { project, accounts, open, reveal, ontoggle, onsettings }: Props = $props()
 
   const uid = $props.id()
   let card = $state<HTMLElement | null>(null)
   let visible = $state(false)
   let made = $state(false)
+  let note = $state('')
 
   const active = $derived(open && visible)
-  const busy = $derived(isBusy(project.status))
-  const inDrive = $derived(project.folders.some((folder) => folder.inDrive))
+  const busy = $derived(project.status === 'syncing')
   /** Accounts that the project names and this PC has no login for. */
   const unconnected = $derived([
     ...new Set(project.folders.filter((f) => f.to === 'cloud' && !accounts.includes(f.account)).map((f) => f.account)),
@@ -55,6 +56,10 @@
   $effect(() => {
     if (reveal) card?.scrollIntoView?.({ block: 'start' })
   })
+
+  async function sync(): Promise<void> {
+    if (await attempt(() => app().Sync(project.root, note.trim()))) note = ''
+  }
 
   async function forget(): Promise<void> {
     const yes = await confirmAction({
@@ -76,25 +81,34 @@
     <span class="summary" id="{uid}-summary">{summary}</span>
     <span class="time">{lastSync || t('projects.never')}</span>
     <span class="status"><StatusMark status={project.status} /></span>
-    <button
-      class="icon sync"
-      title={t('project.syncNow')}
-      aria-label={t('project.syncLabel', { name: project.name })}
-      onclick={() => attempt(() => app().Sync(project.root))}
-    >
-      <RefreshCw size={15} />
+    <button class="sync" aria-label={t('project.syncLabel', { name: project.name })} onclick={sync}>
+      <RefreshCw size={15} />{t('project.sync')}
     </button>
     <PathActions path={project.root} />
   </div>
 
   <div class={['body', { made }]} hidden={!open} {@attach onScreen((now) => (visible = now))}>
     {#if made}
-      {#each project.problems as problem (problem.code + problem.detail)}<ProblemText {problem} />{/each}
+      {#each project.problems as problem (problem.code + problem.detail)}
+        <div>
+          <ProblemText {problem} />
+          {#if problem.code === 'noIdentity'}<button onclick={() => onsettings('git')}>{t('git.setIdentity')}</button>{/if}
+        </div>
+      {/each}
+
+      {#if project.conflicts.length > 0}<Conflicts root={project.root} folder="" files={project.conflicts} />{/if}
+
+      {#if project.tooLarge.length > 0}
+        <div>
+          <p class="error" role="alert">{tn('git.tooLarge', project.tooLarge.length)}</p>
+          <FileList title={tn('files', project.tooLarge.length)} folder={project.root} files={project.tooLarge} />
+        </div>
+      {/if}
 
       {#if unconnected.length > 0}
         <div>
           <p>{tn('project.unconnected', unconnected.length, { accounts: unconnected.join(', ') })}</p>
-          <button onclick={onconnect}>{t('account.connect')}</button>
+          <button onclick={() => onsettings('accounts')}>{t('account.connect')}</button>
         </div>
       {/if}
 
@@ -102,18 +116,11 @@
         <FolderTree {project} {accounts} {active} />
         <p class="muted">{t('project.foldersHint')}</p>
         {#if accounts.length === 0 && unconnected.length === 0}
-          <button onclick={onconnect}>{t('account.connect')}</button>
+          <button onclick={() => onsettings('accounts')}>{t('account.connect')}</button>
         {/if}
       </div>
 
-      <div class="row">
-        <button disabled={busy || !inDrive} onclick={() => attempt(() => app().Download(project.root, ''))}>
-          <Download size={15} />{t('project.download')}
-        </button>
-        <span class="muted">{t(inDrive ? 'project.downloadHint' : 'project.downloadNothing')}</span>
-      </div>
-
-      <SaveVersion root={project.root} folders={project.folders} {active} asked={reveal === 'version'} />
+      <GitChanges {project} {active} bind:note onsync={sync} />
 
       <div class="row between foot">
         <span class="muted"><span class="path">{project.root}</span> <PathActions path={project.root} /></span>

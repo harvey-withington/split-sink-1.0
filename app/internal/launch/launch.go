@@ -21,14 +21,10 @@ const (
 	ActionSendTo Action = "send-to"
 	// ActionSyncNow syncs the project Path belongs to.
 	ActionSyncNow Action = "sync-now"
-	// ActionDownload fetches the files that Path's project lacks on this PC.
-	ActionDownload Action = "download"
 	// ActionAddProject makes Path a project.
 	ActionAddProject Action = "add-project"
 	// ActionOpenProject shows the project Path belongs to.
 	ActionOpenProject Action = "open-project"
-	// ActionSaveVersion asks for a note for a version of Path's project.
-	ActionSaveVersion Action = "save-version"
 )
 
 // Intent is a parsed command line.
@@ -57,7 +53,7 @@ func Parse(args []string, dir string) Intent {
 			return open
 		}
 		in.Dest, args = args[0], args[1:]
-	case ActionSyncTo, ActionSyncNow, ActionDownload, ActionAddProject, ActionOpenProject, ActionSaveVersion:
+	case ActionSyncTo, ActionSyncNow, ActionAddProject, ActionOpenProject:
 	default:
 		return open
 	}

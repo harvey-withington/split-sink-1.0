@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,7 +23,7 @@ var (
 	// ErrNoIdentity means git doesn't know whose name to put on a version.
 	ErrNoIdentity = errors.New("git doesn't know your name and email address yet")
 	// ErrBehind means the remote has versions this PC doesn't.
-	ErrBehind = errors.New("the online copy has versions this PC doesn't have; pull them first")
+	ErrBehind = errors.New("the online copy has versions this PC doesn't have; sync again")
 	// ErrNoRemote means there is nowhere to push to.
 	ErrNoRemote = errors.New("this project has no online copy to push to")
 )
@@ -89,36 +90,93 @@ func (r *Repo) Changes(ctx context.Context) ([]Change, error) {
 	return changes, nil
 }
 
-// Save commits everything in the project that isn't ignored.
-func (r *Repo) Save(ctx context.Context, note string) error {
-	if strings.TrimSpace(note) == "" {
-		return errors.New("a version needs a note")
-	}
+// Save commits everything in the project that isn't ignored, except files that
+// GitHub would refuse: with one of those in it, no version could be pushed any
+// more. Those are returned. Without a note, it says which files changed.
+func (r *Repo) Save(ctx context.Context, note string) (tooLarge []string, err error) {
 	if err := r.ready(ctx); err != nil {
-		return err
+		return nil, err
 	}
 	changes, err := r.Changes(ctx)
 	if err != nil {
-		return err
+		return nil, err
 	}
+	changes = slices.DeleteFunc(changes, func(c Change) bool {
+		if c.Size > GitHubLimit {
+			tooLarge = append(tooLarge, c.Path)
+		}
+		return c.Size > GitHubLimit
+	})
 	if len(changes) == 0 {
-		return ErrNothingToSave
+		return tooLarge, ErrNothingToSave
+	}
+	if strings.TrimSpace(note) == "" {
+		note = summary(changes)
 	}
 	if _, err := r.git(ctx, "var", "GIT_COMMITTER_IDENT"); err != nil {
-		return ErrNoIdentity
+		return tooLarge, ErrNoIdentity
 	}
 	ctx = context.WithoutCancel(ctx) // stopping git here could leave its index locked
-	if _, err := r.git(ctx, "add", "--all", "--", "."); err != nil {
+	paths := []string{"."}
+	for _, path := range tooLarge {
+		paths = append(paths, ":(exclude,literal)"+path)
+	}
+	if _, err := r.git(ctx, append([]string{"add", "--all", "--"}, paths...)...); err != nil {
+		return tooLarge, err
+	}
+	return tooLarge, r.commit(ctx, note)
+}
+
+// commit makes a version of what is staged in the project.
+func (r *Repo) commit(ctx context.Context, note string) error {
+	args := []string{"commit", "--quiet", "--file=-"}
+	if r.prefix == "" {
+		_, err := r.gitInput(ctx, note, args...)
 		return err
 	}
-	args := []string{"commit", "--quiet", "--file=-"}
-	if r.prefix != "" {
-		// The repository is bigger than the project: leave out anything
-		// staged elsewhere in it.
-		args = append(args, "--only", "--", ".")
+	// The repository is bigger than the project: leave out anything staged
+	// elsewhere in it. "commit --only" would do that, but also put back the
+	// folders that were taken out of git.
+	dir, err := os.MkdirTemp("", "split-sink-index")
+	if err != nil {
+		return err
 	}
-	_, err = r.gitInput(ctx, note, args...)
+	defer os.RemoveAll(dir)
+	own := *r
+	own.index = filepath.Join(dir, "index")
+	start := []string{"read-tree", "HEAD"}
+	if ok, err := r.is(ctx, "rev-parse", "--verify", "--quiet", "HEAD"); err != nil {
+		return err
+	} else if !ok {
+		start = []string{"read-tree", "--empty"}
+	}
+	if _, err := own.git(ctx, start...); err != nil {
+		return err
+	}
+	if _, err := own.git(ctx, "rm", "-r", "--cached", "--force", "--quiet", "--ignore-unmatch", "--", "."); err != nil {
+		return err
+	}
+	if n, err := r.Tracked(ctx, "."); err != nil {
+		return err
+	} else if n > 0 {
+		staged, err := r.git(ctx, "write-tree")
+		if err != nil {
+			return err
+		}
+		tree := strings.TrimSpace(staged) + ":" + strings.TrimSuffix(r.prefix, "/")
+		if _, err := own.git(ctx, "read-tree", "--prefix="+r.prefix, tree); err != nil {
+			return err
+		}
+	}
+	_, err = own.gitInput(ctx, note, args...)
 	return err
+}
+
+func summary(changes []Change) string {
+	if len(changes) == 1 {
+		return "Sync " + changes[0].Path
+	}
+	return fmt.Sprintf("Sync %d files", len(changes))
 }
 
 // Identity is the name and email address git puts on versions; "" if unset.

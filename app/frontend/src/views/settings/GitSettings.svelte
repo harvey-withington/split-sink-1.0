@@ -36,13 +36,13 @@
 <SettingsFold id="identity" title={t('settings.identity')} {summary} warn={!identity?.name || !identity.email}>
   <p class="muted">{t('settings.identityHint')}</p>
   {#if identity?.gitMissing}
-    <p>{t('version.gitMissing')}</p>
-    <button onclick={() => attempt(() => app().DownloadGit())}>{t('version.downloadGit')}</button>
+    <p>{t('git.missing')}</p>
+    <button onclick={() => attempt(() => app().DownloadGit())}>{t('git.download')}</button>
   {/if}
   <form onsubmit={save}>
     <fieldset disabled={!identity || identity.gitMissing}>
-      <label>{t('version.name')} <input bind:value={name} required /></label>
-      <label>{t('version.email')} <input type="email" bind:value={email} required /></label>
+      <label>{t('git.name')} <input bind:value={name} required /></label>
+      <label>{t('git.email')} <input type="email" bind:value={email} required /></label>
       <button class="primary" disabled={!changed}>{t('syncTo.save')}</button>
     </fieldset>
   </form>

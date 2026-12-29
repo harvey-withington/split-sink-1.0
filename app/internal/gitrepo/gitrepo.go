@@ -46,6 +46,7 @@ type Repo struct {
 	exe    string
 	root   string
 	prefix string // root's path from the top of the repository: "" or "a/b/"
+	index  string // another file for git's index, if set
 }
 
 // Open finds the repository root is in, or fails with ErrNotRepo.
@@ -103,6 +104,9 @@ func (r *Repo) gitInput(ctx context.Context, input string, args ...string) (stri
 	cmd := exec.CommandContext(ctx, r.exe, args...)
 	cmd.Dir = r.root
 	cmd.Env = environment()
+	if r.index != "" {
+		cmd.Env = append(cmd.Env, "GIT_INDEX_FILE="+r.index)
+	}
 	cmd.Stdin = strings.NewReader(input)
 	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NO_WINDOW}
 	var stdout, stderr bytes.Buffer

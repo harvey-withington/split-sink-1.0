@@ -1,6 +1,5 @@
-// Package syncer syncs projects one at a time: cloud folders to Drive, then
-// saved versions to the git remote. It also downloads what a PC lacks. It knows
-// nothing of the UI.
+// Package syncer syncs projects one at a time, both ways: what goes to git with
+// its online copy, and cloud folders with Drive. It knows nothing of the UI.
 package syncer
 
 import (
@@ -20,19 +19,9 @@ var errPaused = errors.New("paused")
 
 // Cloud is what a sync needs from package cloud.
 type Cloud interface {
-	Upload(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) (cloud.Left, error)
-	Download(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) (differs []string, err error)
+	Sync(ctx context.Context, job cloud.Job, report func(cloud.Progress)) (cloud.Result, error)
 	Exists(ctx context.Context, account, remotePath string) (bool, error)
 	MakeFolder(ctx context.Context, account, remotePath string) error
-}
-
-// job is a project's turn in the queue.
-type job struct {
-	root string
-	// download fetches the files this PC lacks, instead of syncing: all of
-	// them, or only those of folder.
-	download bool
-	folder   string
 }
 
 // Syncer is the queue, and the projects this PC knows.
@@ -40,11 +29,10 @@ type Syncer struct {
 	cloud   Cloud
 	dir     string
 	changed func()
-	waits   []time.Duration // before each repeat of an upload that failed
+	waits   []time.Duration // before each repeat of a sync that failed
 
-	// Finished, if set before Run, hears of every sync and download that got
-	// to its end.
-	Finished func(p Project, download bool)
+	// Finished, if set before Run, hears of every sync that got to its end.
+	Finished func(Project)
 
 	wake chan struct{}
 
@@ -59,10 +47,9 @@ type Syncer struct {
 	mu      sync.Mutex
 	known   []known
 	states  map[string]Project // by root; what the last sync found
-	queue   []job
-	untrack map[string][]string // by root; folders to take out of git
-	replace map[string][]string // by root; folders to upload over newer files
-	running job
+	asked   map[string]asked   // by root; for the next sync
+	queue   []string           // roots
+	running string             // a root, or ""
 	cancel  context.CancelCauseFunc
 	paused  bool
 	stamp   time.Time // of the last folder for old versions
@@ -77,11 +64,10 @@ func Open(dir string, c Cloud, changed func()) (*Syncer, error) {
 	}
 	return &Syncer{
 		cloud: c, dir: dir, changed: changed, known: projects,
-		waits:   []time.Duration{5 * time.Second, 30 * time.Second},
-		wake:    make(chan struct{}, 1),
-		states:  map[string]Project{},
-		untrack: map[string][]string{},
-		replace: map[string][]string{},
+		waits:  []time.Duration{5 * time.Second, 30 * time.Second},
+		wake:   make(chan struct{}, 1),
+		states: map[string]Project{},
+		asked:  map[string]asked{},
 	}, nil
 }
 
@@ -89,8 +75,8 @@ func Open(dir string, c Cloud, changed func()) (*Syncer, error) {
 func (s *Syncer) Run(ctx context.Context) {
 	s.readAll()
 	for ctx.Err() == nil {
-		jobCtx, j := s.next(ctx)
-		if j.root == "" {
+		jobCtx, root := s.next(ctx)
+		if root == "" {
 			select {
 			case <-ctx.Done():
 			case <-s.wake:
@@ -98,25 +84,21 @@ func (s *Syncer) Run(ctx context.Context) {
 			continue
 		}
 		s.changed()
-		if j.download {
-			s.download(jobCtx, j)
-		} else {
-			s.sync(jobCtx, j.root)
-		}
+		s.sync(jobCtx, root)
 		finished := jobCtx.Err() == nil
 		s.finish(jobCtx)
 		s.changed()
 		if finished && s.Finished != nil {
-			s.Finished(s.project(j.root), j.download)
+			s.Finished(s.project(root))
 		}
 	}
 }
 
-func (s *Syncer) next(ctx context.Context) (context.Context, job) {
+func (s *Syncer) next(ctx context.Context) (context.Context, string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.paused || len(s.queue) == 0 {
-		return nil, job{}
+		return nil, ""
 	}
 	s.running, s.queue = s.queue[0], s.queue[1:]
 	jobCtx, cancel := context.WithCancelCause(ctx)
@@ -131,7 +113,7 @@ func (s *Syncer) finish(jobCtx context.Context) {
 		s.queue = slices.Insert(s.queue, 0, s.running)
 	}
 	s.cancel(nil)
-	s.running, s.cancel = job{}, nil
+	s.running, s.cancel = "", nil
 }
 
 func (s *Syncer) identify(p *project.Project) error {
@@ -159,41 +141,17 @@ func (s *Syncer) saveLocked(projects []known) error {
 func (s *Syncer) Forget(root string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.running.root != "" && sameRoot(s.running.root, root) {
+	if s.running != "" && sameRoot(s.running, root) {
 		return errors.New("this project is syncing")
 	}
 	err := s.saveLocked(slices.DeleteFunc(slices.Clone(s.known), func(k known) bool { return sameRoot(k.Root, root) }))
 	if err != nil {
 		return err
 	}
-	s.queue = slices.DeleteFunc(s.queue, func(j job) bool { return sameRoot(j.root, root) })
+	s.queue = slices.DeleteFunc(s.queue, func(r string) bool { return sameRoot(r, root) })
 	maps.DeleteFunc(s.states, func(r string, _ Project) bool { return sameRoot(r, root) })
-	for _, asked := range []map[string][]string{s.untrack, s.replace} {
-		maps.DeleteFunc(asked, func(r string, _ []string) bool { return sameRoot(r, root) })
-	}
+	maps.DeleteFunc(s.asked, func(r string, _ asked) bool { return sameRoot(r, root) })
 	return nil
-}
-
-// Sync queues a project that Add has accepted. One that is already waiting
-// isn't queued twice; one that is running syncs again afterwards.
-func (s *Syncer) Sync(root string) { s.enqueue(job{root: root}, nil, "") }
-
-// StopTracking queues a sync that ends by taking a routed folder out of git,
-// if everything in it was uploaded. Its files on this PC stay.
-func (s *Syncer) StopTracking(root, folder string) {
-	s.enqueue(job{root: root}, s.untrack, folder)
-}
-
-// Replace queues a sync that uploads a routed folder's files also where Drive
-// has newer ones, which are kept with the old versions.
-func (s *Syncer) Replace(root, folder string) {
-	s.enqueue(job{root: root}, s.replace, folder)
-}
-
-// Download queues fetching the files this PC lacks from Drive: those of one
-// routed folder, or of all with "". It never changes a file that is here.
-func (s *Syncer) Download(root, folder string) {
-	s.enqueue(job{root: root, download: true, folder: folder}, nil, "")
 }
 
 // SyncAll queues every known project.
@@ -202,21 +160,15 @@ func (s *Syncer) SyncAll() {
 	projects := slices.Clone(s.known)
 	s.mu.Unlock()
 	for _, k := range projects {
-		s.enqueue(job{root: k.Root}, nil, "")
+		s.enqueue(k.Root)
 	}
 }
 
-// enqueue adds j to the queue, and folder to what was asked of its sync.
-func (s *Syncer) enqueue(j job, asked map[string][]string, folder string) {
+// enqueue adds a listed root to the queue.
+func (s *Syncer) enqueue(root string) {
 	s.mu.Lock()
-	if i := indexOf(s.known, j.root); i >= 0 {
-		j.root = s.known[i].Root // one spelling, as it is a key
-	}
-	if asked != nil && !slices.Contains(asked[j.root], folder) {
-		asked[j.root] = append(asked[j.root], folder)
-	}
-	if !slices.Contains(s.queue, j) {
-		s.queue = append(s.queue, j)
+	if !slices.Contains(s.queue, root) {
+		s.queue = append(s.queue, root)
 	}
 	s.mu.Unlock()
 	s.poke()
@@ -231,7 +183,7 @@ func (s *Syncer) poke() {
 }
 
 // SetPaused stops syncing or carries on. The project that was syncing goes
-// back to the front of the queue; what it had uploaded isn't sent again.
+// back to the front of the queue; what it had copied isn't copied again.
 func (s *Syncer) SetPaused(paused bool) {
 	s.mu.Lock()
 	s.paused = paused
@@ -262,15 +214,15 @@ func (s *Syncer) Projects() []Project {
 		}
 		state.Root, state.Name, state.LastSync = k.Root, k.Name, k.LastSync
 		switch {
-		case s.running.root == k.Root && s.running.download:
-			state.Status = Downloading
-		case s.running.root == k.Root:
+		case s.running == k.Root:
 			state.Status = Syncing
-		case slices.ContainsFunc(s.queue, func(j job) bool { return j.root == k.Root }):
+		case slices.Contains(s.queue, k.Root):
 			state.Status = Queued
 		}
 		state.Folders = append([]Folder{}, state.Folders...)
 		state.Problems = append([]Problem{}, state.Problems...)
+		state.Conflicts = append(noConflicts(), state.Conflicts...)
+		state.TooLarge = append([]string{}, state.TooLarge...)
 		out = append(out, state)
 	}
 	return out

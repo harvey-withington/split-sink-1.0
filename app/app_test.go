@@ -62,14 +62,14 @@ func TestInspectAndRoute(t *testing.T) {
 	if err != nil || !info.IsProject || info.Root != root || info.To != project.Nowhere || !info.Repo {
 		t.Errorf("once routed: %+v %v", info, err)
 	}
-	if v, err := a.Version(root); err != nil || len(v.Changes) != 2 { // .gitignore and project.json
-		t.Errorf("version: %+v %v", v, err)
+	if v, err := a.Changes(root); err != nil || len(v.Files) != 2 { // .gitignore and project.json
+		t.Errorf("changes: %+v %v", v, err)
 	}
 
 	if err := a.Route(Choice{Root: root, Path: info.Path, To: toGit}); err != nil {
 		t.Fatal(err)
 	}
-	if v, err := a.Version(root); err != nil || len(v.Changes) != 4 {
+	if v, err := a.Changes(root); err != nil || len(v.Files) != 4 {
 		t.Errorf("back in git: %+v %v", v, err)
 	}
 	if info, err := a.Inspect(root, ""); err != nil || info.Path != "" || !info.IsProject {
@@ -113,7 +113,7 @@ func TestAddProject(t *testing.T) {
 		t.Error("listed a folder outside the project")
 	}
 	for _, test := range []struct{ folder, dest, want string }{
-		{"assets", "cloud:personal", "Goes to Google Drive (personal). Choose Sync now to upload it."},
+		{"assets", "cloud:personal", "Goes to Google Drive (personal). Choose Sync now when you are ready."},
 		{"cache", "nowhere", "Stays on this PC only."},
 		{"cache", "git", "Goes to git again, with the rest of the project."},
 	} {
@@ -173,13 +173,23 @@ func TestProjectFromTemplate(t *testing.T) {
 	if list := s.Projects(); len(list) != 1 || list[0].Name != "Harbour film" || len(list[0].Folders) != 2 {
 		t.Errorf("projects: %+v", list)
 	}
-	v, err := a.Version(root)
+	v, err := a.Changes(root)
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, change := range v.Changes {
+	for _, change := range v.Files {
 		if strings.HasPrefix(change.Path, "Footage") || strings.HasPrefix(change.Path, "Cache") {
 			t.Errorf("%s is offered for git", change.Path)
+		}
+	}
+}
+
+func TestResult(t *testing.T) {
+	for status, wantProblem := range map[syncer.Status]bool{
+		syncer.Synced: false, syncer.WillRetry: false, syncer.Asking: true, syncer.Failed: true,
+	} {
+		if message, problem := result(syncer.Project{Status: status}); message == "" || problem != wantProblem {
+			t.Errorf("%s: %q %v", status, message, problem)
 		}
 	}
 }

@@ -1,9 +1,9 @@
 # Privacy policy
 
-*Last changed: 28 December 2026*
+*Last changed: 29 December 2026*
 
-Split Sink is a Windows app that copies folders you choose between your PC
-and your own Google Drive. It has no server: its developer never receives your
+Split Sink is a Windows app that keeps folders you choose the same on your PC
+and in your own Google Drive. It has no server: its developer never receives your
 files, your login or anything about how you use the app. The app itself has no
 analytics, advertising or crash reporting.
 
@@ -12,10 +12,9 @@ analytics, advertising or crash reporting.
 - **Access:** it asks for one Google permission, `drive.file`. With that it can
   only see and change files and folders in your Drive that were made with
   Split Sink, not the rest of your Drive.
-- **Use:** it uploads the folders you choose, downloads them to another PC when
-  you ask it to, and checks what it has uploaded
-  before, so that it can skip unchanged files and keep old versions of changed
-  ones. It doesn't use your data for anything else.
+- **Use:** when you sync, it compares the folders you choose with what it uploaded
+  before. It uploads, downloads and deletes files so that both are the same, and
+  keeps old copies of what it replaces or deletes. It doesn't use your data for anything else.
 - **Sharing:** your files and login go straight between your PC and Google.
   They are not sold or passed on to anyone, or used for advertising or to train
   AI models.
@@ -32,13 +31,15 @@ including the Limited Use requirements.
   portable app. They hold account nicknames, project names and folder paths, but
   no logins.
 - **Project settings,** in a `.split-sink` folder in each project. They hold
-  folder names and account nicknames, but no logins or email addresses.
+  folder names and account nicknames, but no logins or email addresses. Its
+  `local` folder stays on your PC: it holds the names, sizes and times of synced
+  files, and old copies.
 
 ## Other services
 
 - If a project has an online git copy, such as on GitHub, the app uses the Git
-  on your PC to send it the versions you save, and to clone a project you ask
-  for. Versions carry the name and email
+  on your PC to clone the project, get its versions and send yours when you
+  sync. Versions carry the name and email
   address in your git settings.
 - The app's window is drawn by Microsoft Edge WebView2, a part of Windows that
   is covered by Microsoft's own privacy statement.

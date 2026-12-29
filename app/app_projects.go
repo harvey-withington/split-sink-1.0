@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"slices"
 
+	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/syncer"
@@ -234,7 +235,8 @@ type Choice struct {
 	Account string              `json:"account"`
 	// MakeRepo makes the project a git repository.
 	MakeRepo bool `json:"makeRepo"`
-	// StopTracking takes the folder out of git once it is safe to.
+	// StopTracking takes a folder that goes nowhere out of git. One that goes
+	// to the cloud leaves git by itself, once it is safely there.
 	StopTracking bool `json:"stopTracking"`
 	Sync         bool `json:"sync"`
 }
@@ -256,10 +258,10 @@ func (a *App) Route(c Choice) error {
 	if err != nil {
 		return err
 	}
-	if c.StopTracking && c.To != toGit {
+	if c.StopTracking && c.To == project.Nowhere {
 		a.syncer.StopTracking(c.Root, c.Path)
 	} else if c.Sync {
-		a.syncer.Sync(c.Root)
+		a.syncer.Sync(c.Root, "")
 	}
 	return nil
 }
@@ -281,16 +283,8 @@ func (a *App) MoveFolder(root, path, folder string) error {
 	})
 }
 
-// StopTracking takes a routed folder out of git after its next upload.
+// StopTracking takes a folder that goes nowhere out of git, and syncs.
 func (a *App) StopTracking(root, path string) { a.syncer.StopTracking(root, path) }
-
-// Download fetches the files this PC lacks from Drive, for one routed folder or,
-// with "", for all of them. It never changes a file that is here.
-func (a *App) Download(root, path string) { a.syncer.Download(root, path) }
-
-// UploadAnyway syncs, and lets a folder's files replace newer ones in Drive.
-// Those are kept with the old versions.
-func (a *App) UploadAnyway(root, path string) { a.syncer.Replace(root, path) }
 
 // Separate makes a copied project folder a project of its own.
 func (a *App) Separate(root string) error {
@@ -300,8 +294,8 @@ func (a *App) Separate(root string) error {
 	})
 }
 
-// Sync queues the project at root.
-func (a *App) Sync(root string) { a.syncer.Sync(root) }
+// Sync queues the project at root. note says what changed, or is "".
+func (a *App) Sync(root, note string) { a.syncer.Sync(root, note) }
 
 // SyncAll queues every project.
 func (a *App) SyncAll() { a.syncer.SyncAll() }
@@ -318,27 +312,16 @@ func (a *App) Forget(root string) error {
 	return nil
 }
 
-// Version lists what SaveVersion would save.
-func (a *App) Version(root string) (syncer.Version, error) { return a.syncer.Version(a.work, root) }
+// Changes lists what the next sync would save in git.
+func (a *App) Changes(root string) (syncer.Changes, error) { return a.syncer.Changes(a.work, root) }
 
-// SaveResult is how saving a version went. When only the push failed, the
-// version is still safe on this PC.
-type SaveResult struct {
-	NeedsIdentity bool   `json:"needsIdentity"`
-	PushProblem   string `json:"pushProblem"`
-	// DriveUnnamed means the version doesn't say yet where every folder is in
-	// Drive, so another PC couldn't download them.
-	DriveUnnamed bool `json:"driveUnnamed"`
+// Resolve settles conflicts in a routed folder, or in git with "", and syncs.
+func (a *App) Resolve(root, folder string, paths []string, choice conflict.Choice) {
+	a.syncer.Choose(root, folder, paths, choice)
 }
 
-// SaveVersion commits what goes to git, then pushes if there is a remote.
-func (a *App) SaveVersion(root, note string) (SaveResult, error) {
-	saved, unnamed, err := a.syncer.SaveVersion(a.work, root, note)
-	switch {
-	case errors.Is(err, gitrepo.ErrNoIdentity):
-		return SaveResult{NeedsIdentity: true}, nil
-	case saved && err != nil:
-		return SaveResult{PushProblem: err.Error(), DriveUnnamed: unnamed}, nil
-	}
-	return SaveResult{DriveUnnamed: unnamed}, err
+// Settle says whether a folder whose files are gone on one side comes back, or
+// goes on the other side too, and syncs.
+func (a *App) Settle(root, folder string, answer syncer.Answer) {
+	a.syncer.Settle(root, folder, answer)
 }

@@ -7,15 +7,15 @@
   import { app, onFolderDrop, onState, type AppState, type Request } from './lib/bridge'
   import { pathKey } from './lib/tree'
   import { attempt, showToast } from './lib/ui.svelte'
-  import CloneView from './views/CloneView.svelte'
+  import AddView from './views/AddView.svelte'
   import NoticeView from './views/NoticeView.svelte'
   import ProjectsView from './views/ProjectsView.svelte'
   import SettingsDialog, { type SettingsTab } from './views/SettingsDialog.svelte'
   import SyncToView from './views/SyncToView.svelte'
 
   type View =
-    | { name: 'projects'; target: { root: string; at: 'project' | 'version' } | null }
-    | { name: 'clone' }
+    | { name: 'projects'; target: string | null }
+    | { name: 'add' }
     | { name: 'syncTo'; folder: string }
     | { name: 'notice'; request: Request }
 
@@ -41,8 +41,6 @@
         return syncTo(request.path)
       case 'project':
         return openProject(request.path)
-      case 'saveVersion':
-        return openProject(request.path, 'version')
       case 'problem':
         showToast(request.detail, 'error')
         return openProjects()
@@ -53,9 +51,9 @@
 
   const refresh = () => attempt(async () => receive(await app().State()))
 
-  function openProject(root: string, at: 'project' | 'version' = 'project'): void {
+  function openProject(root: string): void {
     folds.open(pathKey(root), current?.projects.map((project) => pathKey(project.root)) ?? [])
-    view = { name: 'projects', target: { root, at } }
+    view = { name: 'projects', target: root }
   }
 
   function openProjects(): void {
@@ -89,8 +87,8 @@
         {#key view.folder}
           <SyncToView state={current} folder={view.folder} ondone={openProject} oncancel={openProjects} />
         {/key}
-      {:else if view.name === 'clone'}
-        <CloneView ondone={openProject} oncancel={openProjects} />
+      {:else if view.name === 'add'}
+        <AddView ondone={openProject} oncancel={openProjects} />
       {:else if view.name === 'notice'}
         <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
       {:else}
@@ -98,9 +96,8 @@
           state={current}
           {folds}
           target={view.target}
-          onadded={openProject}
-          onclone={() => (view = { name: 'clone' })}
-          onconnect={() => (settings = 'accounts')}
+          onadd={() => (view = { name: 'add' })}
+          onsettings={(tab) => (settings = tab)}
         />
       {/if}
     {/if}

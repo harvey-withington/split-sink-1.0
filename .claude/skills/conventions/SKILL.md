@@ -22,9 +22,10 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
 - A login goes to Windows Credential Manager and nowhere else: never a file, a
   log or an error message. Nothing in a project folder holds an account's
   address.
-- Cloud code copies. It never deletes or changes a local file: a download only
-  adds what is missing. An upload doesn't replace a newer file in Drive unless
-  the user says so (`docs/decisions/0002-downloads-only-add.md`).
+- There is one Sync, both ways (`docs/decisions/0003-one-two-way-sync.md`). It
+  never loses a file: what it replaces or deletes is kept, a deletion needs the
+  memory as proof, and a doubt is a question to the user. The whole policy is
+  `decide` in `cloud/plan.go`; test any change to it there.
 - `NewApp` and everything before `wails.Run` also run in a second launch, before
   it hands over to the running app, so they must not act or log.
 - The app is Windows only, so files need no build tags.

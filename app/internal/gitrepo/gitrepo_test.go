@@ -58,7 +58,7 @@ func (r *Repo) must(t *testing.T, args ...string) string {
 
 func (r *Repo) save(t *testing.T) {
 	t.Helper()
-	if err := r.Save(t.Context(), "a version"); err != nil {
+	if _, err := r.Save(t.Context(), "a version"); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -189,7 +189,7 @@ func TestChangesAndSave(t *testing.T) {
 	r.write(t, "edit.txt", "1")
 	r.write(t, "delete.txt", "1")
 	r.save(t)
-	if err := r.Save(t.Context(), "again"); !errors.Is(err, ErrNothingToSave) {
+	if _, err := r.Save(t.Context(), "again"); !errors.Is(err, ErrNothingToSave) {
 		t.Errorf("nothing changed: %v", err)
 	}
 	r.write(t, "edit.txt", "12")
@@ -206,7 +206,7 @@ func TestChangesAndSave(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 	const note = "# été: \"quotes\" & more"
-	if err := r.Save(t.Context(), note); err != nil {
+	if _, err := r.Save(t.Context(), note); err != nil {
 		t.Fatal(err)
 	}
 	if got := r.must(t, "log", "-1", "--format=%B"); got != note {
@@ -228,7 +228,7 @@ func TestSaveRefusesUnsafeStates(t *testing.T) {
 	if _, err := r.git(t.Context(), "merge", "other"); err == nil {
 		t.Fatal("expected a conflict")
 	}
-	if err := r.Save(t.Context(), "x"); !errors.Is(err, ErrBusy) {
+	if _, err := r.Save(t.Context(), "x"); !errors.Is(err, ErrBusy) {
 		t.Errorf("in a conflict: %v", err)
 	}
 	if _, err := r.Changes(t.Context()); !errors.Is(err, ErrBusy) {
@@ -237,7 +237,7 @@ func TestSaveRefusesUnsafeStates(t *testing.T) {
 	r.must(t, "merge", "--abort")
 	r.must(t, "checkout", "-q", "--detach")
 	r.write(t, "a.txt", "lost?\n")
-	if err := r.Save(t.Context(), "x"); !errors.Is(err, ErrNoBranch) {
+	if _, err := r.Save(t.Context(), "x"); !errors.Is(err, ErrNoBranch) {
 		t.Errorf("on no branch: %v", err)
 	}
 }
@@ -322,7 +322,7 @@ func TestSetIdentity(t *testing.T) {
 	t.Setenv("GIT_CONFIG_GLOBAL", config)
 	r := newRepo(t)
 	r.write(t, "a.txt", "a")
-	if err := r.Save(t.Context(), "note"); !errors.Is(err, ErrNoIdentity) {
+	if _, err := r.Save(t.Context(), "note"); !errors.Is(err, ErrNoIdentity) {
 		t.Fatalf("without a name: %v", err)
 	}
 	if name, email, err := Identity(t.Context()); err != nil || name+email != "" {

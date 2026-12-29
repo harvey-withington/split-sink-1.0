@@ -23,12 +23,11 @@ const stateEvent = "state"
 type RequestKind string
 
 const (
-	RequestSyncTo      RequestKind = "syncTo"      // ask where the folder Path goes
-	RequestProject     RequestKind = "project"     // the project at Path
-	RequestSaveVersion RequestKind = "saveVersion" // a note for a version of the project at Path
-	RequestNotProject  RequestKind = "notProject"  // Path is in no project
-	RequestCopied      RequestKind = "copied"      // the project at Path is a copy
-	RequestProblem     RequestKind = "problem"     // Detail says what went wrong
+	RequestSyncTo     RequestKind = "syncTo"     // ask where the folder Path goes
+	RequestProject    RequestKind = "project"    // the project at Path
+	RequestNotProject RequestKind = "notProject" // Path is in no project
+	RequestCopied     RequestKind = "copied"     // the project at Path is a copy
+	RequestProblem    RequestKind = "problem"    // Detail says what went wrong
 )
 
 // Request comes from Explorer or the tray. Each has a new ID.
@@ -72,7 +71,7 @@ type App struct {
 
 	mu           sync.Mutex
 	request      *Request
-	announce     map[announced]bool // whose results are a notification
+	announce     map[string]bool // roots whose next result is a notification
 	cancelSignIn context.CancelFunc
 	cancelClone  context.CancelFunc
 }
@@ -80,7 +79,7 @@ type App struct {
 // NewApp makes the app for a first launch. It must have no effects: a second
 // launch gets this far too, before Wails hands it to the running app.
 func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) (*App, error) {
-	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{}), announce: map[announced]bool{}}
+	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{}), announce: map[string]bool{}}
 	a.work, a.stop = context.WithCancel(context.Background())
 	var err error
 	if a.shell, err = shell.Open(); err != nil {
@@ -164,9 +163,9 @@ func trayView(state State) tray.View {
 	for _, p := range projects {
 		view.Recent = append(view.Recent, tray.Project{Root: p.Root, Name: p.Name})
 		switch {
-		case p.Status == syncer.Syncing || p.Status == syncer.Downloading:
+		case p.Status == syncer.Syncing:
 			view.State = tray.Syncing
-		case p.Status == syncer.Failed && view.State == tray.Idle:
+		case (p.Status == syncer.Failed || p.Status == syncer.Asking) && view.State == tray.Idle:
 			view.State = tray.Attention
 		}
 	}

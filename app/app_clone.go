@@ -31,7 +31,8 @@ func (a *App) CloneFolder(address, folder string) string {
 }
 
 // CloneProject clones the repository at address to the folder that CloneFolder
-// says, adds it as a project and returns its folder. That is "" if it was cancelled,
+// says, adds it as a project, starts to sync it, as its cloud folders are still
+// missing, and returns its folder. That is "" if it was cancelled,
 // or if it is a copy of a project on this PC, which the window then asks about.
 func (a *App) CloneProject(address, folder string) (string, error) {
 	if _, err := gitrepo.CloneName(address); err != nil {
@@ -75,6 +76,7 @@ func (a *App) CloneProject(address, folder string) (string, error) {
 	}
 	root, err := a.AddProject(dir)
 	if err == nil {
+		a.syncer.Sync(root, "")
 		return root, nil
 	}
 	if other := a.syncer.CopyOf(dir); other != "" {

@@ -31,7 +31,7 @@ const (
 	// separatorBefore is ECF_SEPARATORBEFORE.
 	separatorBefore = 0x20
 	// maxAccounts keeps the menu within the 16 items Explorer shows.
-	maxAccounts = 8
+	maxAccounts = 9
 )
 
 // legacyKeys are the menu entries of the first builds.
@@ -62,9 +62,7 @@ func items(accounts []string) []item {
 		item{key: "20", label: "Nowhere, this PC only", args: "--send-to nowhere"},
 		item{key: "21", label: "Default (git)", args: "--send-to git"},
 		item{key: "30", label: "Sync now", args: "--sync-now", separator: true},
-		item{key: "31", label: "Download missing files", args: "--download"},
-		item{key: "32", label: "Save version…", args: "--save-version"},
-		item{key: "33", label: "Open in Split Sink", args: "--open-project"},
+		item{key: "31", label: "Open in Split Sink", args: "--open-project"},
 		item{key: "40", label: "Make this a project", args: "--add-project", separator: true},
 	)
 }

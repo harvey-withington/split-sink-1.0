@@ -15,9 +15,8 @@ const assets: Folder = {
   status: 'synced',
   progress: { bytes: 0, totalBytes: 0, files: 0, totalFiles: 0 },
   inUse: [],
-  newer: [],
-  differs: [],
-  inDrive: true,
+  conflicts: [],
+  emptied: '',
   problem: null,
   tracked: 0,
 }
@@ -29,6 +28,9 @@ const video: Project = {
   lastSync: '0001-01-01T00:00:00Z',
   folders: [assets],
   problems: [],
+  git: 'online',
+  conflicts: [],
+  tooLarge: [],
 }
 
 const base: AppState = {
@@ -96,8 +98,8 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     MakeRepo: done(),
     MoveFolder: done(),
     StopTracking: done(),
-    Download: done(),
-    UploadAnyway: done(),
+    Resolve: done(),
+    Settle: done(),
     CloneFolder: vi.fn(async (_address: string, folder: string) => folder),
     CloneProject: vi.fn(async () => root),
     CancelClone: done(),
@@ -106,8 +108,7 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     SyncAll: done(),
     SetPaused: done(),
     Forget: done(),
-    Version: vi.fn(async () => ({ gitMissing: false, repo: true, remote: false, changes: [] })),
-    SaveVersion: vi.fn(async () => ({ needsIdentity: false, pushProblem: '', driveUnnamed: false })),
+    Changes: vi.fn(async () => ({ gitMissing: false, repo: true, remote: true, files: [] })),
     ...overrides,
   }
   window.go = { main: { App: bindings } }
@@ -138,6 +139,7 @@ beforeEach(() => {
 test('adding a project shows its folders, each with a destination', async () => {
   const bindings = start(base, { PickFolder: vi.fn(async () => root) })
   await userEvent.click(await button('Add a project…'))
+  await userEvent.click(await button('Choose the folder…'))
   expect(bindings.AddProject).toHaveBeenCalledWith(root)
   expect(await screen.findByLabelText('Where assets goes')).toHaveValue('cloud:personal')
   const cache = await screen.findByLabelText('Where cache goes')
@@ -226,9 +228,9 @@ test('large files are only put in git after asking', async () => {
 test('Sync to… routes a plain folder to Drive and shows its project', async () => {
   const bindings = start({ ...base, request: request('syncTo', plain.folder) })
   await userEvent.click(await screen.findByRole('radio', { name: 'Google Drive (personal)' }))
-  expect(screen.getByText(/42 files, 18 GB, to Google Drive \(personal\)/)).toBeVisible()
+  expect(screen.getByText(/42 files, 18 GB, kept the same here and in Google Drive \(personal\)/)).toBeVisible()
   await userEvent.click(screen.getByRole('checkbox', { name: /Keep the rest of the project in git/ }))
-  await userEvent.click(await button('Sync now'))
+  await userEvent.click(await button('Sync'))
   expect(bindings.Route).toHaveBeenCalledWith({
     root,
     path: 'assets',
@@ -241,13 +243,16 @@ test('Sync to… routes a plain folder to Drive and shows its project', async ()
   expect(await screen.findByRole('heading', { name: 'video' })).toBeVisible()
 })
 
-test('Later never takes a folder out of git', async () => {
+test('a tracked folder leaves git by itself for Drive, and only when asked for nowhere', async () => {
   const tracked = { ...plain, isProject: true, repo: true, tracked: 3 }
   const bindings = start({ ...base, request: request('syncTo', plain.folder) }, { Inspect: vi.fn(async () => tracked) })
   await userEvent.click(await screen.findByRole('radio', { name: 'Google Drive (personal)' }))
-  await userEvent.click(screen.getByRole('checkbox', { name: /Take the folder out of git/ }))
-  await userEvent.click(await button('Later'))
-  expect(bindings.Route).toHaveBeenCalledWith(expect.objectContaining({ stopTracking: false, sync: false }))
+  expect(screen.getByText(/leave git by themselves/)).toBeVisible()
+  expect(screen.queryByRole('checkbox', { name: /out of git/ })).toBeNull()
+  await userEvent.click(screen.getByRole('radio', { name: /Nowhere/ }))
+  await userEvent.click(screen.getByRole('checkbox', { name: /out of git/ }))
+  await userEvent.click(await button('Save'))
+  expect(bindings.Route).toHaveBeenCalledWith(expect.objectContaining({ to: 'nowhere', stopTracking: true }))
 })
 
 test('warns about files too large for GitHub', async () => {
@@ -262,7 +267,7 @@ test('an account this PC has no login for must be connected first', async () => 
   const routed: FolderInfo = { ...plain, isProject: true, to: 'cloud', account: 'work' }
   start({ ...base, request: request('syncTo', plain.folder) }, { Inspect: vi.fn(async () => routed) })
   expect(await screen.findByText('Connect work first.')).toBeVisible()
-  expect(await button('Sync now')).toBeDisabled()
+  expect(await button('Sync')).toBeDisabled()
   expect(screen.getByLabelText('Nickname')).toHaveValue('work')
 })
 
@@ -307,91 +312,98 @@ test('a missing folder can be found again', async () => {
   const bindings = start(state, { PickFolder: vi.fn(async () => 'D:\\video\\media') })
   await userEvent.click(await button('Find the folder…'))
   expect(bindings.MoveFolder).toHaveBeenCalledWith(root, 'assets', 'D:\\video\\media')
-  await waitFor(() => expect(bindings.Sync).toHaveBeenCalledWith(root))
+  await waitFor(() => expect(bindings.Sync).toHaveBeenCalledWith(root, ''))
 })
 
-test('after a clone, missing folders can be downloaded', async () => {
-  const here = { ...assets, status: 'idle' as const }
-  const audio: Folder = { ...here, path: 'audio', account: 'work' }
-  const cache: Folder = { ...here, path: 'temp', to: 'nowhere', account: '', inDrive: false }
-  const cloned: Project = { ...video, status: 'idle', folders: [here, audio, cache] }
-  let made = false
+test('a folder that is gone comes back, or goes from Drive after asking', async () => {
+  const gone: Folder = { ...assets, status: 'failed', problem: { code: 'folderMissing', detail: '' } }
+  const bindings = start({ ...base, projects: [{ ...video, folders: [gone] }], request: request('project', root) })
+  await userEvent.click(await button('Bring it back'))
+  expect(bindings.Settle).toHaveBeenLastCalledWith(root, 'assets', 'restore')
+  await userEvent.click(await button('Delete it in Drive too…'))
+  expect(bindings.Settle).toHaveBeenCalledTimes(1)
+  await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
+  expect(bindings.Settle).toHaveBeenLastCalledWith(root, 'assets', 'delete')
+
+  emit({ ...base, projects: [{ ...video, folders: [{ ...assets, status: 'asking', emptied: 'there' }] }] })
+  expect(await button('Upload it again')).toBeVisible()
+  expect(await button('Delete it here too…')).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Find the folder…' })).toBeNull()
+})
+
+test('a project from Git is added like any other', async () => {
+  const audio: Folder = { ...assets, path: 'audio', account: 'work', status: 'idle' }
+  const cache: Folder = { ...audio, path: 'temp', to: 'nowhere', account: '' }
   const bindings = start(
     { ...base, projects: [] },
-    {
-      PickFolder: vi.fn(async () => 'D:\\'),
-      Subfolders: vi.fn(async () => (made ? [{ path: 'audio', name: 'audio', hasFolders: false }] : [])),
-    },
+    { PickFolder: vi.fn(async () => 'D:\\'), Subfolders: vi.fn(async () => []) },
   )
-  await userEvent.click(await button('Open from Git…'))
+  await userEvent.click(await button('Add a project…'))
   expect(await button('Clone')).toBeDisabled()
   await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
   await userEvent.click(await button('Choose…'))
   expect(await screen.findByText(/^Project folder:/)).toHaveTextContent('D:\\')
-  emit({ ...base, projects: [cloned] })
+  emit({ ...base, projects: [{ ...video, status: 'queued', folders: [audio, cache] }] })
   await userEvent.click(await button('Clone'))
   expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')
-
   expect(await screen.findByText(/uses the account work/)).toBeVisible()
-  expect(await screen.findByText(/nothing to download/)).toBeVisible()
-  await userEvent.click((await screen.findAllByRole('button', { name: 'Download from Drive' }))[1])
-  expect(bindings.Download).toHaveBeenCalledWith(root, 'audio')
-  await userEvent.click(await button('Download missing files'))
-  expect(bindings.Download).toHaveBeenLastCalledWith(root, '')
-
-  emit({ ...base, projects: [{ ...cloned, status: 'downloading', folders: [{ ...audio, status: 'downloading' }] }] })
-  await tick()
-  expect(screen.getByRole('progressbar', { name: 'Downloading audio' })).toBeVisible()
-  expect(screen.queryByRole('button', { name: 'Find the folder…' })).toBeNull()
-  expect(await button('Download missing files')).toBeDisabled()
-  made = true
-  emit({ ...base, projects: [{ ...cloned, status: 'downloaded', folders: [{ ...audio, status: 'downloaded', differs: ['a.wav'] }] }] })
-  expect(await screen.findByRole('treeitem', { name: 'audio' })).toHaveTextContent('1 file here isn\'t the same as in Drive')
+  expect(await screen.findByText(/Sync brings it from Drive/)).toBeVisible()
+  expect(await screen.findByText(/isn't synced anywhere/)).toBeVisible()
 })
 
-test('newer files in Drive are only replaced after asking', async () => {
-  const older: Folder = { ...assets, status: 'failed', newer: ['a.mov'], problem: { code: 'newerInDrive', detail: '' } }
-  const bindings = start({ ...base, projects: [{ ...video, folders: [older] }], request: request('project', root) })
-  await userEvent.click(await button('Upload the ones here…'))
-  const dialog = within(await screen.findByRole('dialog'))
-  expect(bindings.UploadAnyway).not.toHaveBeenCalled()
-  await userEvent.click(dialog.getByRole('button', { name: 'Upload the ones here' }))
-  expect(bindings.UploadAnyway).toHaveBeenCalledWith(root, 'assets')
-})
-
-test('nothing can be downloaded of a project that was never uploaded', async () => {
-  start({ ...base, projects: [{ ...video, folders: [{ ...assets, inDrive: false }] }], request: request('project', root) })
-  expect(await button('Download missing files')).toBeDisabled()
-  expect(screen.getByText(/has been uploaded to Drive yet/)).toBeVisible()
-})
-
-test('saving a version asks for a name once, and says when only the push failed', async () => {
-  const results = [
-    { needsIdentity: true, pushProblem: '', driveUnnamed: false },
-    { needsIdentity: false, pushProblem: 'no network', driveUnnamed: false },
-  ]
+test('one Sync does it all, with a note for git if there is one', async () => {
+  const files = [{ path: 'notes.txt', kind: 'added' as const, size: 5 }]
   const bindings = start(
-    { ...base, request: request('saveVersion', root) },
-    {
-      Version: vi.fn(async () => ({
-        gitMissing: false,
-        repo: true,
-        remote: true,
-        changes: [{ path: 'notes.txt', kind: 'added' as const, size: 5 }],
-      })),
-      SaveVersion: vi.fn(async () => results.shift()!),
-    },
+    { ...base, request: request('project', root) },
+    { Changes: vi.fn(async () => ({ gitMissing: false, repo: true, remote: true, files })) },
   )
   expect(await screen.findByText('1 changed file')).toBeVisible()
-  await waitFor(() => expect(screen.getByLabelText('What changed?')).toHaveFocus())
-  await userEvent.type(screen.getByLabelText('What changed?'), 'First cut')
-  await userEvent.click(await button('Save version'))
-  await userEvent.type(await screen.findByLabelText('Name'), 'Ann')
-  await userEvent.type(screen.getByLabelText('Email address'), 'ann@example.com')
-  await userEvent.click(await button('Save version'))
-  expect(bindings.SetGitIdentity).toHaveBeenCalledWith('Ann', 'ann@example.com')
-  expect(bindings.SaveVersion).toHaveBeenLastCalledWith(root, 'First cut')
-  expect(await screen.findByRole('alert')).toHaveTextContent('saved on this PC, but it couldn\'t be pushed: no network')
+  const sync = await button('Sync video')
+  await userEvent.click(sync)
+  expect(bindings.Sync).toHaveBeenLastCalledWith(root, '')
+  await userEvent.type(screen.getByLabelText('What changed? (optional)'), 'First cut')
+  await userEvent.click(sync)
+  expect(bindings.Sync).toHaveBeenLastCalledWith(root, 'First cut')
+  await waitFor(() => expect(screen.getByLabelText('What changed? (optional)')).toHaveValue(''))
+})
+
+test('conflicts are settled one by one or all at once', async () => {
+  const conflict = (path: string) => ({
+    path,
+    here: { time: '2026-12-29T06:07:58Z', size: 20 },
+    there: { time: '2026-12-29T06:10:56Z', size: 31 },
+  })
+  const deleted = { ...conflict('old.txt'), here: { time: '0001-01-01T00:00:00Z', size: 0 } }
+  const inDrive: Folder = { ...assets, status: 'asking', conflicts: [conflict('a.txt'), conflict('b.txt')] }
+  const bindings = start({
+    ...base,
+    projects: [{ ...video, status: 'asking', folders: [inDrive], conflicts: [deleted] }],
+    request: request('project', root),
+  })
+  expect(await button('Needs attention (1)')).toBeEnabled()
+  const drive = within(await screen.findByRole('group', { name: /2 files changed here and in Drive/ }))
+  expect(drive.getAllByText(/^Drive: .*31 bytes/)[0]).toHaveTextContent('(newer)')
+  await userEvent.click(drive.getByRole('button', { name: 'Keep the one in Drive: a.txt' }))
+  expect(bindings.Resolve).toHaveBeenLastCalledWith(root, 'assets', ['a.txt'], 'there')
+  await userEvent.click(drive.getByRole('button', { name: 'Keep both, for all of them' }))
+  expect(bindings.Resolve).toHaveBeenLastCalledWith(root, 'assets', ['a.txt', 'b.txt'], 'both')
+
+  const git = within(screen.getByRole('group', { name: /1 file changed here and in Git/ }))
+  expect(git.getByText('This PC: deleted')).toBeVisible()
+  expect(git.queryByRole('button', { name: /both/ })).toBeNull()
+  await userEvent.click(git.getByRole('button', { name: 'Keep this PC\'s: old.txt' }))
+  expect(bindings.Resolve).toHaveBeenLastCalledWith(root, '', ['old.txt'], 'here')
+})
+
+test('what git needs is said where it can be put right', async () => {
+  start({
+    ...base,
+    projects: [{ ...video, status: 'failed', problems: [{ code: 'noIdentity', detail: '' }], tooLarge: ['clip.mov'] }],
+    request: request('project', root),
+  })
+  expect(await screen.findByText(/1 file is over 100 MB/)).toBeVisible()
+  await userEvent.click(await button('Set name and email…'))
+  expect(await screen.findByRole('tab', { name: 'Git' })).toHaveAttribute('aria-selected', 'true')
 })
 
 test('Sync now outside a project asks what the folder is', async () => {
@@ -408,7 +420,7 @@ test('a copied project can be made separate', async () => {
 
 test('an error from Go stays on screen', async () => {
   start(base, { SyncAll: () => Promise.reject('it broke') })
-  await userEvent.click(await button('Sync all now'))
+  await userEvent.click(await button('Sync all'))
   expect(await screen.findByRole('alert')).toHaveTextContent('it broke')
 })
 

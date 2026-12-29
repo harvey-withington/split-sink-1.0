@@ -11,6 +11,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -173,7 +174,7 @@ func TestRefreshedLoginIsStored(t *testing.T) {
 
 func TestMissingLoginAsksToSignIn(t *testing.T) {
 	c := openTest(t, &MemorySecrets{}, nil)
-	if _, err := c.Upload(t.Context(), Copy{Account: "personal", Folder: t.TempDir(), RemotePath: "x"}, func(Progress) {}); !errors.Is(err, ErrSignInAgain) {
+	if _, err := c.Sync(t.Context(), Job{Account: "personal", Folder: t.TempDir(), RemotePath: "x"}, func(Progress) {}); !errors.Is(err, ErrSignInAgain) {
 		t.Errorf("got %v", err)
 	}
 }
@@ -217,9 +218,10 @@ func TestStorageKeepsLoginsPrivate(t *testing.T) {
 	}
 }
 
-// Uploads to a real account that has been connected in the app. Opt in with
-// SPLITSINK_LIVE_ACCOUNT=<nickname>.
-func TestLiveUpload(t *testing.T) {
+// Syncs with a real account that has been connected in the app, as two PCs
+// would. Opt in with SPLITSINK_LIVE_ACCOUNT=<nickname>. What it uploads stays
+// in "Split Sink/_prototype".
+func TestLiveSync(t *testing.T) {
 	nickname := os.Getenv("SPLITSINK_LIVE_ACCOUNT")
 	if nickname == "" {
 		t.Skip("SPLITSINK_LIVE_ACCOUNT isn't set")
@@ -232,54 +234,57 @@ func TestLiveUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	src := t.TempDir()
-	content, _ := io.ReadAll(io.LimitReader(neverEnding('x'), 12<<20)) // over the 8 MB resumable cutoff
-	write(t, filepath.Join(src, "clip.bin"), content)
-	stamp := time.Now().Format("20060102-150405")
-	job := Copy{Account: nickname, Folder: src, RemotePath: "Split Sink/_prototype/live-test-" + stamp, Previous: "Split Sink/_previous/_prototype/live-test-" + stamp}
-
-	var reports, partial int
-	var last Progress
-	count := func(p Progress) {
-		reports++
-		if p.Bytes > 0 && p.Bytes < int64(len(content)) {
-			partial++
+	place := "_prototype/live-test-" + time.Now().Format("20060102-150405")
+	runs := 0
+	sync := func(pc string) (Result, Progress) {
+		t.Helper()
+		runs++
+		var last Progress
+		result, err := c.Sync(t.Context(), Job{
+			Account: nickname, Folder: filepath.Join(pc, "footage"), RemotePath: "Split Sink/" + place,
+			Private: filepath.Join(pc, "private"), PreviousHere: filepath.Join(pc, "private", "previous", strconv.Itoa(runs)),
+			Previous: "Split Sink/_previous/" + place + "/" + strconv.Itoa(runs),
+		}, func(p Progress) { last = p })
+		if err != nil {
+			t.Fatal(err)
 		}
-		last = p
+		return result, last
 	}
-	if _, err := c.Upload(t.Context(), job, count); err != nil {
+	one, two := t.TempDir(), t.TempDir()
+	in := func(pc, name string) string { return filepath.Join(pc, "footage", name) }
+	big, _ := io.ReadAll(io.LimitReader(neverEnding('x'), 12<<20)) // over the 8 MB resumable cutoff
+	write(t, in(one, "clip.bin"), big)
+	write(t, in(one, "day 1/été.txt"), []byte("first"))
+	write(t, in(one, "keep.txt"), []byte("keep"))
+	if _, last := sync(one); last.Files != 3 {
+		t.Errorf("first upload: %+v", last)
+	}
+	if _, last := sync(one); last.TotalFiles != 0 {
+		t.Errorf("nothing had changed: %+v", last)
+	}
+	if _, last := sync(two); last.Files != 3 || content(t, in(two, "clip.bin")) != string(big) {
+		t.Errorf("a second PC: %+v", last)
+	}
+	write(t, in(two, "day 1/été.txt"), []byte("second PC"))
+	if err := os.Remove(in(two, "clip.bin")); err != nil {
 		t.Fatal(err)
 	}
-	t.Logf("%d reports, %d part-way, last %+v", reports, partial, last)
-	if last.Files != 1 {
-		t.Errorf("uploaded %d files", last.Files)
+	sync(two)
+	sync(one)
+	if got := content(t, in(one, "day 1/été.txt")); got != "second PC" {
+		t.Errorf("the change didn't come back: %q", got)
 	}
-	if _, err := c.Upload(t.Context(), job, count); err != nil {
-		t.Fatal(err)
+	if _, err := os.Stat(in(one, "clip.bin")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the deletion didn't: %v", err)
 	}
-	if last.Files != 0 {
-		t.Errorf("second upload sent %d files", last.Files)
+	if found, err := c.Exists(t.Context(), nickname, "Split Sink/_previous/"+place+"/4/clip.bin"); err != nil || !found {
+		t.Errorf("the deleted file wasn't kept in Drive: %v %v", found, err)
 	}
-	write(t, filepath.Join(src, "clip.bin"), []byte("changed"))
-	if _, err := c.Upload(t.Context(), job, count); err != nil {
-		t.Fatal(err)
-	}
-	if found, err := c.Exists(t.Context(), nickname, job.Previous+"/clip.bin"); err != nil || !found {
-		t.Errorf("old version kept: %v %v", found, err)
-	}
-	// Keep another file, as a folder that is suddenly empty is its own case.
-	write(t, filepath.Join(src, "other.txt"), []byte("other"))
-	if err := os.Remove(filepath.Join(src, "clip.bin")); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := c.Upload(t.Context(), job, count); err != nil {
-		t.Fatal(err)
-	}
-	if found, err := c.Exists(t.Context(), nickname, job.RemotePath+"/clip.bin"); err != nil || !found {
-		t.Errorf("cloud copy of a deleted file: %v %v", found, err)
-	}
-	if found, err := c.Exists(t.Context(), nickname, job.RemotePath+"-other"); err != nil || found {
-		t.Errorf("a folder that isn't there: %v %v", found, err)
+	write(t, in(one, "day 1/été.txt"), []byte("mine"))
+	write(t, in(two, "day 1/été.txt"), []byte("theirs"))
+	sync(one)
+	if result, _ := sync(two); len(result.Conflicts) != 1 {
+		t.Errorf("no conflict: %+v", result)
 	}
 }
 

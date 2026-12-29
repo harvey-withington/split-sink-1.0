@@ -1,9 +1,10 @@
 <script lang="ts">
-  import { app, isBusy, type Folder } from '../lib/bridge'
+  import { app, type Folder } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { fullPath } from '../lib/tree'
   import { attempt, confirmAction } from '../lib/ui.svelte'
+  import Conflicts from './Conflicts.svelte'
   import FileList from './FileList.svelte'
   import ProblemText from './ProblemText.svelte'
 
@@ -17,36 +18,36 @@
 
   let { root, folder, missing = false }: Props = $props()
 
-  const full = $derived(fullPath(root, folder.path))
   const progress = $derived(folder.progress)
-  /** Seen to be missing, unless a download is seeing to that. */
-  const gone = $derived(missing && !['queued', 'syncing', 'downloading', 'downloaded'].includes(folder.status))
   const problem = $derived(folder.problem)
+  /** The user has to say what happened to the whole folder. */
+  const lost = $derived(folder.emptied || (problem?.code === 'folderMissing' ? 'here' : ''))
 
   const find = () =>
     attempt(async () => {
       const found = await app().PickFolder(t('folder.findTitle', { path: folder.path }), root)
       if (!found) return
       await app().MoveFolder(root, folder.path, found)
-      await app().Sync(root)
+      await app().Sync(root, '')
     })
 
-  const download = () => attempt(() => app().Download(root, folder.path))
+  const restore = () => attempt(() => app().Settle(root, folder.path, 'restore'))
 
-  async function uploadAnyway(): Promise<void> {
+  async function deleteToo(): Promise<void> {
+    const here = lost === 'there'
     const yes = await confirmAction({
-      title: t('folder.uploadAnywayTitle', { path: folder.path }),
-      message: t('folder.uploadAnywayMessage'),
-      confirmLabel: t('folder.uploadAnyway'),
+      title: t(here ? 'folder.deleteHereTitle' : 'folder.deleteThereTitle', { path: folder.path }),
+      message: t(here ? 'folder.deleteHereMessage' : 'folder.deleteThereMessage'),
+      confirmLabel: t('folder.delete'),
       danger: true,
     })
-    if (yes) await attempt(() => app().UploadAnyway(root, folder.path))
+    if (yes) await attempt(() => app().Settle(root, folder.path, 'delete'))
   }
 
   async function stopTracking(): Promise<void> {
     const yes = await confirmAction({
       title: t('folder.stopTrackingTitle', { path: folder.path }),
-      message: t(folder.to === 'cloud' ? 'folder.stopTrackingCloud' : 'folder.stopTrackingNowhere'),
+      message: t('folder.stopTrackingMessage'),
       confirmLabel: t('folder.stopTracking'),
       danger: true,
     })
@@ -54,9 +55,9 @@
   }
 </script>
 
-{#if isBusy(folder.status)}
+{#if folder.status === 'syncing'}
   <progress
-    aria-label={t(folder.status === 'syncing' ? 'folder.progressLabel' : 'folder.downloadLabel', { path: folder.path })}
+    aria-label={t('folder.progressLabel', { path: folder.path })}
     value={progress.totalBytes ? progress.bytes / progress.totalBytes : undefined}
   ></progress>
   <p class="muted">
@@ -71,40 +72,35 @@
   </p>
 {/if}
 
-{#if problem}
-  <ProblemText {problem} />
-{:else if gone}
-  <!-- Not an error: right after a clone, this is how it should be. -->
-  <p class="muted">{t(folder.to === 'cloud' ? 'problem.folderMissing' : 'folder.notHere')}</p>
-{/if}
+{#if problem}<ProblemText {problem} />{/if}
 
-{#if gone || problem?.code === 'folderMissing'}
+{#if lost}
+  {#if folder.emptied}<p>{t(folder.emptied === 'here' ? 'folder.emptiedHere' : 'folder.emptiedThere')}</p>{/if}
   <div class="row">
-    {#if folder.to === 'cloud'}
-      <button disabled={!folder.inDrive} onclick={download}>{t('folder.download')}</button>
-    {/if}
-    <button onclick={find}>{t('folder.find')}</button>
+    <button onclick={restore}>{t(lost === 'here' ? 'folder.bringBack' : 'folder.uploadAgain')}</button>
+    {#if problem}<button onclick={find}>{t('folder.find')}</button>{/if}
+    <button onclick={deleteToo}>{t(lost === 'here' ? 'folder.deleteThere' : 'folder.deleteHere')}</button>
   </div>
-  {#if folder.to === 'cloud' && !folder.inDrive}<p class="muted">{t('problem.noDriveFolder')}</p>{/if}
+{:else if missing && !problem && folder.status !== 'syncing'}
+  <!-- Not an error: right after a clone, this is how it should be. -->
+  <p class="muted">{t(folder.to === 'cloud' ? 'folder.notHereYet' : 'folder.notHere')}</p>
+  <button onclick={find}>{t('folder.find')}</button>
 {/if}
 
-{#if folder.newer.length > 0}
-  <FileList title={tn('folder.newer', folder.newer.length)} folder={full} files={folder.newer} />
-  <button onclick={uploadAnyway}>{t('folder.uploadAnywayEllipsis')}</button>
-{/if}
+{#if folder.conflicts.length > 0}<Conflicts {root} folder={folder.path} files={folder.conflicts} />{/if}
 
 {#if folder.inUse.length > 0}
-  <FileList title={tn('folder.inUse', folder.inUse.length)} folder={full} files={folder.inUse} />
-{/if}
-
-{#if folder.differs.length > 0}
-  <FileList title={tn('folder.differs', folder.differs.length)} folder={full} files={folder.differs} />
+  <FileList title={tn('folder.inUse', folder.inUse.length)} folder={fullPath(root, folder.path)} files={folder.inUse} />
 {/if}
 
 {#if folder.tracked > 0}
   <p class="row">
     <span>{tn('folder.tracked', folder.tracked)}</span>
-    <button onclick={stopTracking}>{t('folder.stopTrackingEllipsis')}</button>
+    {#if folder.to === 'cloud'}
+      <span class="muted">{t('folder.trackedCloud')}</span>
+    {:else}
+      <button onclick={stopTracking}>{t('folder.stopTrackingEllipsis')}</button>
+    {/if}
   </p>
 {/if}
 

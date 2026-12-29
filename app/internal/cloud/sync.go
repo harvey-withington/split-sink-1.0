@@ -1,0 +1,116 @@
+package cloud
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"sync/atomic"
+	"time"
+
+	"github.com/rclone/rclone/fs/accounting"
+	"github.com/rclone/rclone/fs/filter"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
+)
+
+const (
+	// progressEvery is how often a sync reports.
+	progressEvery = 250 * time.Millisecond
+	// transfers is how many files are copied at once.
+	transfers = 4
+)
+
+// ignored are files that belong to one PC, and halves of downloads.
+var ignored = []string{"Thumbs.db", "desktop.ini", ".DS_Store", "*.ss-partial"}
+
+// ErrNotInDrive means an account's Drive has no such folder that Split Sink
+// can see. It only sees what was uploaded with the same Google account.
+var ErrNotInDrive = errors.New("Google Drive has no such folder for this account")
+
+// Progress is how far a sync has got, in both directions together.
+type Progress struct {
+	Bytes      int64 `json:"bytes"`
+	TotalBytes int64 `json:"totalBytes"`
+	Files      int64 `json:"files"`
+	TotalFiles int64 `json:"totalFiles"`
+}
+
+// Emptied is the side on which every file of a folder is gone.
+type Emptied string
+
+const (
+	EmptiedHere  Emptied = "here"
+	EmptiedThere Emptied = "there"
+)
+
+// Job is a folder to sync.
+type Job struct {
+	Account string
+	// Folder is on this PC, and RemotePath is its folder in the account's Drive.
+	Folder     string
+	RemotePath string
+	// Private is a folder on the same drive as Folder, for what the app keeps
+	// about these files. Git ignores it.
+	Private string
+	// Previous is the Drive folder, and PreviousHere the one on this PC, for
+	// files that are replaced or deleted. They should be new for each sync.
+	Previous     string
+	PreviousHere string
+	// Choices are the user's answers to conflicts, by path.
+	Choices map[string]conflict.Choice
+	// Delete says to go on where a whole folder was emptied, and Restore to
+	// bring its files back. With neither, the sync stops and asks.
+	Delete, Restore bool
+}
+
+// Result is what a sync left for later or for the user.
+type Result struct {
+	// InUse are open in another program or were still changing, and are for
+	// next time.
+	InUse []string
+	// Conflicts changed on both sides. Neither side was touched.
+	Conflicts []conflict.File
+	// Emptied is set if nothing was done because of that.
+	Emptied Emptied
+}
+
+// Sync brings a folder and its folder in Drive in line. What changed on one
+// side is copied to the other, and what was deleted on one is deleted on the
+// other. Nothing is lost: a file that is replaced or deleted is kept in
+// Previous or PreviousHere, and one that changed on both sides is left alone.
+func (c *Cloud) Sync(ctx context.Context, job Job, report func(Progress)) (Result, error) {
+	remote, err := c.remote(job.Account)
+	if err != nil {
+		return Result{}, err
+	}
+	result, err := syncDir(ctx, job, remote+":"+job.RemotePath, remote+":"+job.Previous, report)
+	return result, signInError(err)
+}
+
+var groups atomic.Int64
+
+// withCounters gives ctx its own transfer counters, or they would add up.
+func withCounters(ctx context.Context) context.Context {
+	return accounting.WithStatsGroup(ctx, fmt.Sprintf("sync-%d", groups.Add(1)))
+}
+
+// syncDir syncs with any rclone remote.
+func syncDir(ctx context.Context, job Job, there, previous string, report func(Progress)) (Result, error) {
+	ctx, rules := filter.AddConfig(ctx)
+	for _, name := range ignored {
+		if err := rules.Add(false, name); err != nil {
+			return Result{}, err
+		}
+	}
+	s, err := open(withCounters(ctx), job, there, previous)
+	if err != nil {
+		return Result{}, err
+	}
+	steps, err := s.plan()
+	if err != nil || s.result.Emptied != "" {
+		return s.result, err
+	}
+	err = s.run(steps, report)
+	// Also after a sync that was cut short: what it did is done.
+	return s.result, errors.Join(err, s.known.save(s.file), s.close())
+}

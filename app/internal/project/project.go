@@ -19,6 +19,8 @@ import (
 const (
 	folderName = ".split-sink"
 	fileName   = "project.json"
+	// stamp names a folder of old versions.
+	stamp = "2006-01-02 15.04.05"
 	// version is the newest file format the app understands.
 	version = 1
 )
@@ -285,8 +287,17 @@ func (p *Project) Separate() {
 
 // Previous is the Drive folder for old versions of r's files, replaced at when.
 func (p *Project) Previous(r Route, when time.Time) string {
-	return strings.Join([]string{RemoteRoot, PreviousFolder, remoteName(p.Name, 1), when.Format("2006-01-02 15.04.05"), r.Path}, "/")
+	return strings.Join([]string{RemoteRoot, PreviousFolder, remoteName(p.Name, 1), when.Format(stamp), r.Path}, "/")
 }
+
+// PreviousHere is the same on this PC.
+func (p *Project) PreviousHere(r Route, when time.Time) string {
+	return filepath.Join(p.Private(), "previous", when.Format(stamp), filepath.FromSlash(r.Path))
+}
+
+// Private is the folder for what the app keeps about the project on this PC
+// only. Whoever makes it also keeps it out of git.
+func (p *Project) Private() string { return filepath.Join(p.Root, folderName, "local") }
 
 func usesRemote(routes []Route, account, remotePath string) bool {
 	return slices.ContainsFunc(routes, func(r Route) bool {

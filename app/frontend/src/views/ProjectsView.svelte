@@ -1,5 +1,4 @@
 <script lang="ts">
-  import FolderGit from '@lucide/svelte/icons/folder-git-2'
   import FolderPlus from '@lucide/svelte/icons/folder-plus'
   import Pause from '@lucide/svelte/icons/pause'
   import Play from '@lucide/svelte/icons/play'
@@ -18,19 +17,18 @@
     state: AppState
     /** Which projects are open, by the pathKey of their folder. */
     folds: Accordion
-    /** The project to bring into view. */
-    target: { root: string; at: 'project' | 'version' } | null
-    onadded: (root: string) => void
-    onclone: () => void
-    onconnect: () => void
+    /** The folder of the project to bring into view. */
+    target: string | null
+    onadd: () => void
+    onsettings: (tab: 'accounts' | 'git') => void
   }
 
-  let { state: current, folds, target, onadded, onclone, onconnect }: Props = $props()
+  let { state: current, folds, target, onadd, onsettings }: Props = $props()
 
   let query = $state('')
   let onlyProblems = $state(false)
 
-  const needsAttention = (project: Project) => project.status === 'failed' || project.problems.length > 0
+  const needsAttention = (project: Project) => ['failed', 'asking'].includes(project.status) || project.problems.length > 0
 
   const none = $derived(current.projects.length === 0)
   const troubled = $derived(current.projects.filter(needsAttention).length)
@@ -48,12 +46,6 @@
     query = ''
     onlyProblems = false
   })
-
-  const pick = () =>
-    attempt(async () => {
-      const folder = await app().PickFolder(t('projects.pickTitle'), '')
-      if (folder) onadded(await app().AddProject(folder))
-    })
 </script>
 
 <div class="view">
@@ -67,8 +59,7 @@
         <button onclick={() => attempt(() => app().SetPaused(!current.paused))}>
           {#if current.paused}<Play size={15} />{t('projects.resume')}{:else}<Pause size={15} />{t('projects.pause')}{/if}
         </button>
-        <button onclick={onclone}><FolderGit size={15} />{t('projects.clone')}</button>
-        <button class="primary" onclick={pick}><FolderPlus size={15} />{t('projects.add')}</button>
+        <button class="primary" onclick={onadd}><FolderPlus size={15} />{t('projects.add')}</button>
       </div>
     </div>
     <div class="tools">
@@ -109,9 +100,9 @@
         {project}
         accounts={current.accounts}
         open={folds.isOpen(pathKey(project.root))}
-        reveal={target && pathKey(target.root) === pathKey(project.root) ? target.at : undefined}
+        reveal={target !== null && pathKey(target) === pathKey(project.root)}
         ontoggle={() => folds.toggle(pathKey(project.root), ids)}
-        {onconnect}
+        {onsettings}
       />
     {:else}
       <div class="empty">

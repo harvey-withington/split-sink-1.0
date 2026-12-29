@@ -10,7 +10,7 @@ export interface Progress {
 }
 
 export type Destination = 'cloud' | 'git' | 'nowhere'
-export type Status = 'idle' | 'queued' | 'syncing' | 'synced' | 'willRetry' | 'failed' | 'downloading' | 'downloaded'
+export type Status = 'idle' | 'queued' | 'syncing' | 'synced' | 'willRetry' | 'asking' | 'failed'
 export type ProblemCode =
   | 'projectMissing'
   | 'newerVersion'
@@ -21,7 +21,7 @@ export type ProblemCode =
   | 'offline'
   | 'ignoreBlock'
   | 'pushBehind'
-  | 'newerInDrive'
+  | 'noIdentity'
   | 'notInDrive'
   | 'noDriveFolder'
   | 'other'
@@ -31,6 +31,22 @@ export interface Problem {
   detail: string
 }
 
+/** One side of a file; its time is Go's zero time if it was deleted there. */
+export interface Version {
+  time: string
+  size: number
+}
+
+/** A file that changed on this PC and somewhere else since the last sync. */
+export interface Conflict {
+  path: string
+  here: Version
+  there: Version
+}
+
+/** The user's answer to a conflict. */
+export type Keep = 'here' | 'there' | 'both'
+
 export interface Folder {
   path: string
   to: Destination
@@ -38,12 +54,10 @@ export interface Folder {
   status: Status
   progress: Progress
   inUse: string[]
-  /** Not uploaded, as Drive has newer ones. */
-  newer: string[]
-  /** Left alone by a download, as Drive has other versions. */
-  differs: string[]
-  /** The project file says where it is in Drive. */
-  inDrive: boolean
+  /** Changed here and in Drive. */
+  conflicts: Conflict[]
+  /** The side where every file is gone, if the user has to say what next. */
+  emptied: '' | 'here' | 'there'
   problem: Problem | null
   tracked: number
 }
@@ -55,13 +69,19 @@ export interface Project {
   lastSync: string
   folders: Folder[]
   problems: Problem[]
+  /** Where the files without a destination of their own go. */
+  git: '' | 'missing' | 'none' | 'local' | 'online'
+  /** Changed here and in git's online copy. */
+  conflicts: Conflict[]
+  /** Left out of git, as GitHub refuses them. */
+  tooLarge: string[]
 }
 
 export type Feature = 'explorerMenu' | 'startWithWindows'
 
 export interface Request {
   id: number
-  kind: 'syncTo' | 'project' | 'saveVersion' | 'notProject' | 'copied' | 'problem'
+  kind: 'syncTo' | 'project' | 'notProject' | 'copied' | 'problem'
   path: string
   detail: string
 }
@@ -127,21 +147,13 @@ export interface Change extends FileSize {
   kind: 'added' | 'modified' | 'deleted'
 }
 
-export interface Version {
+/** What the next sync would save in git. */
+export interface Changes {
   gitMissing: boolean
   repo: boolean
   remote: boolean
-  changes: Change[]
+  files: Change[]
 }
-
-export interface SaveResult {
-  needsIdentity: boolean
-  pushProblem: string
-  driveUnnamed: boolean
-}
-
-/** Files are on their way, one way or the other. */
-export const isBusy = (status: Status) => status === 'syncing' || status === 'downloading'
 
 /** The bound Go methods. Each rejects with the Go error text. */
 export interface AppBindings {
@@ -163,19 +175,19 @@ export interface AppBindings {
   MakeRepo(root: string): Promise<void>
   MoveFolder(root: string, path: string, folder: string): Promise<void>
   StopTracking(root: string, path: string): Promise<void>
-  Download(root: string, path: string): Promise<void>
-  UploadAnyway(root: string, path: string): Promise<void>
+  /** Settles conflicts in a folder, or in git with ''. */
+  Resolve(root: string, folder: string, paths: string[], choice: Keep): Promise<void>
+  Settle(root: string, folder: string, answer: 'restore' | 'delete'): Promise<void>
   /** Where CloneProject would put the project; '' if it couldn't. */
   CloneFolder(address: string, folder: string): Promise<string>
   CloneProject(address: string, folder: string): Promise<string>
   CancelClone(): Promise<void>
   Separate(root: string): Promise<void>
-  Sync(root: string): Promise<void>
+  Sync(root: string, note: string): Promise<void>
   SyncAll(): Promise<void>
   SetPaused(paused: boolean): Promise<void>
   Forget(root: string): Promise<void>
-  Version(root: string): Promise<Version>
-  SaveVersion(root: string, note: string): Promise<SaveResult>
+  Changes(root: string): Promise<Changes>
 }
 
 export interface WailsRuntime {

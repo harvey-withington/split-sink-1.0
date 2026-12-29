@@ -12,7 +12,7 @@ func TestParse(t *testing.T) {
 		"tray":               {[]string{"--tray"}, Intent{Action: ActionTray}},
 		"sync to":            {[]string{"--sync-to", `D:\My Videos\assets`}, Intent{Action: ActionSyncTo, Path: `D:\My Videos\assets`}},
 		"sync now":           {[]string{"--sync-now", `D:\v`}, Intent{Action: ActionSyncNow, Path: `D:\v`}},
-		"download":           {[]string{"--download", `D:\v`}, Intent{Action: ActionDownload, Path: `D:\v`}},
+		"an older menu":      {[]string{"--download", `D:\v`}, Intent{Action: ActionOpen}},
 		"send to":            {[]string{"--send-to", "cloud:personal", `D:\v\assets`}, Intent{Action: ActionSendTo, Path: `D:\v\assets`, Dest: "cloud:personal"}},
 		"send to, no path":   {[]string{"--send-to", "nowhere"}, Intent{Action: ActionOpen}},
 		"send to, nothing":   {[]string{"--send-to"}, Intent{Action: ActionOpen}},

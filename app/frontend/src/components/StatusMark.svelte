@@ -11,12 +11,11 @@
   const symbols: Record<Status, string> = {
     idle: '○',
     queued: '…',
-    syncing: '↑',
+    syncing: '↕',
     synced: '✓',
     willRetry: '↻',
+    asking: '?',
     failed: '!',
-    downloading: '↓',
-    downloaded: '✓',
   }
 </script>
 
@@ -37,7 +36,7 @@
   }
 
   .syncing,
-  .downloading {
+  .asking {
     color: var(--accent-light);
   }
 

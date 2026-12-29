@@ -1,0 +1,96 @@
+<script lang="ts">
+  import { app, type Changes, type Project } from '../lib/bridge'
+  import { formatBytes } from '../lib/format'
+  import { t, tn } from '../lib/i18n'
+  import { fullPath } from '../lib/tree'
+  import { attempt } from '../lib/ui.svelte'
+  import PathActions from './PathActions.svelte'
+
+  // What the next sync saves in git, with room for a note about it.
+  interface Props {
+    project: Project
+    /** On screen, so worth keeping up to date. */
+    active: boolean
+    note: string
+    onsync: () => void
+  }
+
+  let { project, active, note = $bindable(), onsync }: Props = $props()
+
+  /** More would slow the window down, and nobody reads that far. */
+  const listed = 200
+
+  let changes = $state<Changes | null>(null)
+
+  /** Where the folders go decides what git gets, and a sync changes it all. */
+  const affects = $derived([project.status, ...project.folders.map((f) => `${f.path} ${f.to} ${f.tracked}`)].join('\n'))
+  const count = $derived(changes?.files.length ?? 0)
+
+  const load = () =>
+    attempt(async () => {
+      changes = await app().Changes(project.root)
+    })
+
+  $effect(() => {
+    void affects // again whenever this changes
+    if (active) void load()
+  })
+
+  const makeRepo = () =>
+    attempt(async () => {
+      await app().MakeRepo(project.root)
+      await load()
+    })
+
+  function submit(event: SubmitEvent): void {
+    event.preventDefault()
+    onsync()
+  }
+</script>
+
+<!-- Files change while the window is in the background. -->
+<svelte:window onfocus={() => active && load()} />
+
+<div>
+  <h3>{t('git.title')}</h3>
+  {#if changes?.gitMissing}
+    <p class="muted">{t('git.missing')}</p>
+    <button onclick={() => attempt(() => app().DownloadGit())}>{t('git.download')}</button>
+  {:else if changes && !changes.repo}
+    <p class="muted">{t('git.noRepo')}</p>
+    <button onclick={makeRepo}>{t('git.makeRepo')}</button>
+  {:else if changes}
+    {#if count === 0}
+      <p class="muted">{t('git.nothing')}</p>
+    {:else}
+      <details>
+        <summary>{tn('git.changes', count)}</summary>
+        <ul>
+          {#each changes.files.slice(0, listed) as change (change.path)}
+            <li>
+              <span class="muted">{t(`git.${change.kind}`)}</span>
+              <span class="path">{change.path}</span>
+              {#if change.kind !== 'deleted'}<span class="muted">{formatBytes(change.size)}</span>{/if}
+              <PathActions path={fullPath(project.root, change.path)} />
+            </li>
+          {/each}
+        </ul>
+        {#if count > listed}<p class="muted">{t('files.more', { count: count - listed })}</p>{/if}
+      </details>
+      <form onsubmit={submit}>
+        <input aria-label={t('git.note')} placeholder={t('git.note')} bind:value={note} />
+      </form>
+    {/if}
+    {#if !changes.remote}<p class="muted">{t('git.staysHere')}</p>{/if}
+  {/if}
+</div>
+
+<style>
+  form {
+    margin-top: var(--gap);
+  }
+
+  input {
+    width: min(480px, 100%);
+  }
+</style>

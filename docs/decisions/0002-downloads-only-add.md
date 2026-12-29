@@ -1,6 +1,6 @@
 # 0002. Downloads only add files, and syncing stays one-way
 
-Status: accepted
+Status: superseded by [0003](0003-one-two-way-sync.md)
 Date: 2026-12-28
 
 ## Context

@@ -59,7 +59,7 @@
     const { root, path } = info
     saving = true
     const done = await attempt(() =>
-      app().Route({ root, path, to, account, makeRepo, stopTracking: stopTracking && (sync || to === 'nowhere'), sync }),
+      app().Route({ root, path, to, account, makeRepo, stopTracking: stopTracking && to === 'nowhere', sync }),
     )
     saving = false
     if (done) ondone(root)
@@ -101,8 +101,8 @@
       <p class="muted">{t('syncTo.chooseProjectHint')}</p>
     {/if}
     {#if info.gitMissing}
-      <p class="muted">{t('version.gitMissing')}</p>
-      <button onclick={() => attempt(() => app().DownloadGit())}>{t('version.downloadGit')}</button>
+      <p class="muted">{t('git.missing')}</p>
+      <button onclick={() => attempt(() => app().DownloadGit())}>{t('git.download')}</button>
     {:else if !info.repo}
       <label class="check"><input type="checkbox" bind:checked={makeRepo} /> {t('syncTo.makeRepo')}</label>
     {/if}
@@ -137,9 +137,13 @@
 
   {#if to !== 'git' && info.tracked > 0}
     <section class="card">
-      <p>{tn('syncTo.tracked', info.tracked)}</p>
-      <label class="check"><input type="checkbox" bind:checked={stopTracking} /> {t('syncTo.stopTracking')}</label>
-      <p class="muted">{t(to === 'cloud' ? 'folder.stopTrackingCloud' : 'folder.stopTrackingNowhere')}</p>
+      <p>{tn('folder.tracked', info.tracked)}</p>
+      {#if to === 'cloud'}
+        <p class="muted">{t('folder.trackedCloud')}</p>
+      {:else}
+        <label class="check"><input type="checkbox" bind:checked={stopTracking} /> {t('folder.stopTracking')}</label>
+        <p class="muted">{t('folder.stopTrackingMessage')}</p>
+      {/if}
     </section>
   {/if}
 
@@ -169,7 +173,7 @@
 <div class="row">
   {#if info?.path && !info.copyOf && !error}
     {#if to === 'cloud'}
-      <button class="primary" disabled={saving || !connected} onclick={() => apply(true)}>{t('project.syncNow')}</button>
+      <button class="primary" disabled={saving || !connected} onclick={() => apply(true)}>{t('project.sync')}</button>
       <button disabled={saving || !connected} onclick={() => apply(false)}>{t('syncTo.later')}</button>
     {:else}
       <button class="primary" disabled={saving} onclick={() => apply(false)}>{t('syncTo.save')}</button>

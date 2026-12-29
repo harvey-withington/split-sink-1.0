@@ -23,5 +23,5 @@
   <ul>
     {#each files.slice(0, listed) as file (file)}<li><span class="path">{file}</span> <PathActions path={fullPath(folder, file)} /></li>{/each}
   </ul>
-  {#if files.length > listed}<p class="muted">{t('version.more', { count: files.length - listed })}</p>{/if}
+  {#if files.length > listed}<p class="muted">{t('files.more', { count: files.length - listed })}</p>{/if}
 </details>

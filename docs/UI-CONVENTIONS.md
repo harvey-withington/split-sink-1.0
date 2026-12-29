@@ -53,14 +53,15 @@ over it. Shared pieces are in `src/components/`:
 | Component | Props | Notes |
 |---|---|---|
 | `Rail` | `settingsOpen`, `onprojects`, `onsettings` | The icons at the left |
-| `ProjectCard` | `project`, `accounts`, `open`, `reveal?`, `ontoggle`, `onconnect` | Folds to a one-line summary. Loads nothing until it is open and on screen: there can be hundreds |
+| `ProjectCard` | `project`, `accounts`, `open`, `reveal`, `ontoggle`, `onsettings` | Folds to a one-line summary with the one Sync button. Loads nothing until it is open and on screen: there can be hundreds |
 | `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out |
-| `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, files that were left alone or are still in git. `missing` offers a download, and isn't an error by itself: it is normal after a clone |
+| `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone |
+| `Conflicts` | `root`, `folder`, `files` | Files that changed here and in Drive, or in git when `folder` is "": keep this one, that one or both, for one file or all |
 | `PathActions` | `path`, `tabbable?` | Open in Explorer and Copy path. Goes beside every folder and full or partial path on screen |
 | `PathLine` | `path`, `label?` | A full path on a line of its own, with its `PathActions` |
 | `FileList` | `title`, `folder`, `files` | Files that need a mention, folded under a line that says why |
 | `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
-| `SaveVersion` | `root`, `folders`, `active`, `asked?` | `asked` goes to the note |
+| `GitChanges` | `project`, `active`, `note` (bindable), `onsync` | What the next sync saves in git, and an optional note. Enter syncs |
 | `FoldToolbar` | `single`, `disabled?`, `onexpand`, `oncollapse`, `ontogglemode` | Beside any list that folds, with an `Accordion` |
 | `SettingsTabs` | `tabs`, `active`, `onselect` | |
 | `SettingsFold` | `id`, `title`, `summary`, `warn?` | A section of a settings tab; the summary says how it is set |
@@ -78,13 +79,16 @@ over it. Shared pieces are in `src/components/`:
 | `attempt(action)` | `lib/ui.svelte.ts` | Every call to Go: shows its error, returns whether it worked |
 | `t(key, values)` / `tn(key, count, values)` | `lib/i18n.ts` | Text; `tn` picks the `.one` or `.other` form |
 | `fullPath(root, path)` | `lib/tree.ts` | The Windows path of a folder or file in a project |
-| `isBusy(status)` | `lib/bridge.ts` | Files are on their way, up or down |
 | `Accordion` | `lib/accordion.svelte.ts` | What is open in a list that folds, one at a time or many |
 | `onScreen(callback)` | `lib/attachments.ts` | Whether an element is on screen |
 
 Everything the window does with folders can also be done from Explorer's menu,
 which answers in notifications (`app_explorer.go`). It opens the window only to
 ask something.
+
+The user sets a project up once, and then only needs Sync. Don't add a button for a
+step that Sync could take by itself; add a question only where a wrong guess could
+lose work, and say in it what is kept.
 
 Go sends problems as codes, which `problem.<code>` puts into words. A code
 that needs the user to do something gets a button beside it.

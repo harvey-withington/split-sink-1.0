@@ -56,7 +56,7 @@ func TestCloneProject(t *testing.T) {
 		t.Fatalf("%q %v", root, err)
 	}
 	list := s.Projects()
-	if len(list) != 1 || list[0].Name != "Harbour film" || len(list[0].Folders) != 1 || !list[0].Folders[0].InDrive {
+	if len(list) != 1 || list[0].Name != "Harbour film" || len(list[0].Folders) != 1 || list[0].Status != syncer.Queued {
 		t.Errorf("projects: %+v", list)
 	}
 	// Nothing of the clone has changed, so there is nothing to commit.

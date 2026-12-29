@@ -26,7 +26,7 @@ func (a *App) handle(in launch.Intent) {
 		a.ask(RequestSyncTo, in.Path, "")
 	case launch.ActionAddProject:
 		a.makeProject(in.Path)
-	case launch.ActionSendTo, launch.ActionSyncNow, launch.ActionDownload, launch.ActionOpenProject, launch.ActionSaveVersion:
+	case launch.ActionSendTo, launch.ActionSyncNow, launch.ActionOpenProject:
 		if root, ok := a.projectOf(in); ok {
 			a.handleIn(root, in)
 		}
@@ -62,14 +62,11 @@ func (a *App) handleIn(root string, in launch.Intent) {
 	switch in.Action {
 	case launch.ActionOpenProject:
 		a.ask(RequestProject, root, "")
-	case launch.ActionSaveVersion:
-		a.ask(RequestSaveVersion, root, "")
 	case launch.ActionSyncNow:
-		a.announceNext(announced{root: root})
-		a.syncer.Sync(root)
-	case launch.ActionDownload:
-		a.announceNext(announced{root: root, download: true})
-		a.syncer.Download(root, "")
+		a.mu.Lock()
+		a.announce[root] = true
+		a.mu.Unlock()
+		a.syncer.Sync(root, "")
 	case launch.ActionSendTo:
 		message, err := a.sendTo(root, in.Path, in.Dest)
 		if err != nil {
@@ -96,12 +93,12 @@ func (a *App) sendTo(root, folder, dest string) (string, error) {
 	message := map[project.Destination]string{
 		toGit:           "Goes to git again, with the rest of the project.",
 		project.Nowhere: "Stays on this PC only.",
-		project.Cloud:   fmt.Sprintf("Goes to Google Drive (%s). Choose Sync now to upload it.", account),
+		project.Cloud:   fmt.Sprintf("Goes to Google Drive (%s). Choose Sync now when you are ready.", account),
 	}[info.To]
 	switch {
 	case info.To == toGit && len(info.Large) > 0:
 		message += fmt.Sprintf(" It has files over 100 MB, which GitHub doesn't accept: %d.", len(info.Large))
-	case info.To != toGit && info.Tracked > 0:
+	case info.To == project.Nowhere && info.Tracked > 0:
 		message += fmt.Sprintf(" Files still in git: %d. To take them out, choose Open in Split Sink.", info.Tracked)
 	}
 	return message, nil
@@ -121,57 +118,28 @@ func (a *App) makeProject(folder string) {
 	}
 }
 
-// announced is a sync or a download that was started from Explorer.
-type announced struct {
-	root     string
-	download bool
-}
-
-func (a *App) announceNext(what announced) {
+// finished tells of a sync that was started from Explorer.
+func (a *App) finished(p syncer.Project) {
 	a.mu.Lock()
-	defer a.mu.Unlock()
-	a.announce[what] = true
-}
-
-// finished tells of a sync or download that was started from Explorer.
-func (a *App) finished(p syncer.Project, download bool) {
-	what := announced{root: p.Root, download: download}
-	a.mu.Lock()
-	asked := a.announce[what]
-	delete(a.announce, what)
+	asked := a.announce[p.Root]
+	delete(a.announce, p.Root)
 	a.mu.Unlock()
-	if !asked {
-		return
-	}
-	switch {
-	case download:
-		a.notify(p.Name, downloadMessage(p), p.Status == syncer.Failed)
-	case p.Status == syncer.Failed:
-		a.notify(p.Name, "Couldn't sync everything. Open Split Sink to see why.", true)
-	case p.Status == syncer.WillRetry:
-		a.notify(p.Name, "Synced, except for files that are in use. They are tried again next time.", false)
-	default:
-		a.notify(p.Name, "Up to date.", false)
+	if asked {
+		message, problem := result(p)
+		a.notify(p.Name, message, problem)
 	}
 }
 
-func downloadMessage(p syncer.Project) string {
-	differ, files := 0, int64(0)
-	for _, f := range p.Folders {
-		differ += len(f.Differs)
-		if f.Status == syncer.Downloaded {
-			files += f.Progress.Files
-		}
+func result(p syncer.Project) (message string, problem bool) {
+	switch p.Status {
+	case syncer.Failed:
+		return "Couldn't sync everything. Open Split Sink to see why.", true
+	case syncer.Asking:
+		return "Synced, except for changes that you have to choose between. Open Split Sink to do that.", true
+	case syncer.WillRetry:
+		return "Synced, except for files that are in use. They are tried again next time.", false
 	}
-	switch {
-	case p.Status == syncer.Failed:
-		return "Couldn't download everything. Open Split Sink to see why."
-	case differ > 0:
-		return fmt.Sprintf("Files downloaded: %d. Files left as they are, though Drive has other versions: %d.", files, differ)
-	case files == 0:
-		return "Nothing was missing."
-	}
-	return fmt.Sprintf("Files downloaded: %d.", files)
+	return "Up to date.", false
 }
 
 func (a *App) notify(title, text string, problem bool) {

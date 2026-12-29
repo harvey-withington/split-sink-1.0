@@ -35,46 +35,33 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// fakeCloud records what it is asked. Copying itself is tested in cloud.
+// fakeCloud records what it is asked. Syncing itself is tested in cloud.
 type fakeCloud struct {
 	mu      sync.Mutex
 	folders map[string]bool // "account:path"
-	jobs    []cloud.Copy
-	exists  func() // called by Exists
-	// upload plays the nth upload, counted from 1; nil means it works.
-	upload func(ctx context.Context, n int, job cloud.Copy) (cloud.Left, error)
-	// download does the same for downloads.
-	downloads []cloud.Copy
-	download  func(ctx context.Context, n int, job cloud.Copy) ([]string, error)
+	jobs    []cloud.Job
+	exists  func() error // called by Exists
+	// play acts out the nth sync, counted from 1; nil means it works.
+	play func(ctx context.Context, n int, job cloud.Job) (cloud.Result, error)
 }
 
-func (f *fakeCloud) Upload(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) (cloud.Left, error) {
+func (f *fakeCloud) Sync(ctx context.Context, job cloud.Job, report func(cloud.Progress)) (cloud.Result, error) {
 	f.mu.Lock()
 	f.jobs = append(f.jobs, job)
-	n, play := len(f.jobs), f.upload
+	n, play := len(f.jobs), f.play
 	f.mu.Unlock()
 	report(cloud.Progress{Files: 1, TotalFiles: 1})
 	if play == nil {
-		return cloud.Left{}, nil
-	}
-	return play(ctx, n, job)
-}
-
-func (f *fakeCloud) Download(ctx context.Context, job cloud.Copy, report func(cloud.Progress)) ([]string, error) {
-	f.mu.Lock()
-	f.downloads = append(f.downloads, job)
-	n, play := len(f.downloads), f.download
-	f.mu.Unlock()
-	report(cloud.Progress{Files: 1, TotalFiles: 1})
-	if play == nil {
-		return nil, nil
+		return cloud.Result{}, nil
 	}
 	return play(ctx, n, job)
 }
 
 func (f *fakeCloud) Exists(_ context.Context, account, remotePath string) (bool, error) {
 	if f.exists != nil {
-		f.exists()
+		if err := f.exists(); err != nil {
+			return false, err
+		}
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -168,12 +155,12 @@ func (s *Syncer) wait(t *testing.T, root string, ready func(Project) bool) Proje
 }
 
 func settled(p Project) bool {
-	return p.Status != Queued && p.Status != Syncing && p.Status != Downloading && p.Status != Idle
+	return p.Status != Queued && p.Status != Syncing && p.Status != Idle
 }
 
 func (s *Syncer) syncNow(t *testing.T, root string) Project {
 	t.Helper()
-	s.Sync(root)
+	s.Sync(root, "")
 	return s.wait(t, root, settled)
 }
 
@@ -207,6 +194,9 @@ func TestTwoAccountsAndLastSync(t *testing.T) {
 	for _, job := range f.jobs {
 		if !strings.HasPrefix(job.Previous, "Split Sink/_previous/video/") {
 			t.Errorf("old versions go to %q", job.Previous)
+		}
+		if !strings.HasPrefix(job.PreviousHere, job.Private) || filepath.Dir(filepath.Dir(job.Private)) != root {
+			t.Errorf("on this PC to %q in %q", job.PreviousHere, job.Private)
 		}
 	}
 
@@ -291,21 +281,21 @@ func TestCopiedAndMovedProjects(t *testing.T) {
 
 func TestOneFoldersTroubleDoesntStopTheOthers(t *testing.T) {
 	t.Parallel()
-	f := &fakeCloud{upload: func(_ context.Context, _ int, job cloud.Copy) (cloud.Left, error) {
+	f := &fakeCloud{play: func(_ context.Context, _ int, job cloud.Job) (cloud.Result, error) {
 		switch job.Account {
 		case "expired":
-			return cloud.Left{}, cloud.ErrSignInAgain
+			return cloud.Result{}, cloud.ErrSignInAgain
 		case "busy":
-			return cloud.Left{InUse: []string{"clip.bin"}}, nil
+			return cloud.Result{InUse: []string{"clip.bin"}}, nil
 		}
-		return cloud.Left{}, nil
+		return cloud.Result{}, nil
 	}}
 	s := start(t, f)
 	root := newProject(t, map[string]string{"a": "expired", "b": "busy", "c": "personal", "d": "personal"})
 	if err := os.RemoveAll(filepath.Join(root, "d")); err != nil {
 		t.Fatal(err)
 	}
-	s.add(t, root)
+	s.add(t, root) // no place in Drive yet, and nothing to put there
 	got := s.syncNow(t, root)
 	if got.Status != Failed || !got.LastSync.IsZero() {
 		t.Errorf("project: %+v", got)
@@ -320,7 +310,7 @@ func TestOneFoldersTroubleDoesntStopTheOthers(t *testing.T) {
 	if want := (map[string]Status{"a": Failed, "b": WillRetry, "c": Synced, "d": Failed}); !reflect.DeepEqual(status, want) {
 		t.Errorf("status: %v", status)
 	}
-	if want := (map[string]Code{"a": SignIn, "d": FolderMissing}); !reflect.DeepEqual(code, want) {
+	if want := (map[string]Code{"a": SignIn, "d": NoDriveFolder}); !reflect.DeepEqual(code, want) {
 		t.Errorf("problems: %v", code)
 	}
 }
@@ -339,11 +329,11 @@ func TestNetworkTroubleIsRepeated(t *testing.T) {
 		"not network": {9, os.ErrPermission, 1, Failed},
 	} {
 		t.Run(name, func(t *testing.T) {
-			f := &fakeCloud{upload: func(_ context.Context, n int, _ cloud.Copy) (cloud.Left, error) {
+			f := &fakeCloud{play: func(_ context.Context, n int, _ cloud.Job) (cloud.Result, error) {
 				if n <= test.failures {
-					return cloud.Left{}, test.err
+					return cloud.Result{}, test.err
 				}
-				return cloud.Left{}, nil
+				return cloud.Result{}, nil
 			}}
 			s := start(t, f)
 			root := newProject(t, map[string]string{"assets": "personal"})
@@ -366,13 +356,13 @@ func TestNetworkTroubleIsRepeated(t *testing.T) {
 func TestQueueAndPause(t *testing.T) {
 	t.Parallel()
 	started, release := make(chan string, 10), make(chan struct{})
-	f := &fakeCloud{upload: func(ctx context.Context, _ int, job cloud.Copy) (cloud.Left, error) {
+	f := &fakeCloud{play: func(ctx context.Context, _ int, job cloud.Job) (cloud.Result, error) {
 		started <- job.Account
 		select {
 		case <-release:
-			return cloud.Left{}, nil
+			return cloud.Result{}, nil
 		case <-ctx.Done():
-			return cloud.Left{}, ctx.Err()
+			return cloud.Result{}, ctx.Err()
 		}
 	}}
 	s := start(t, f)
@@ -390,11 +380,11 @@ func TestQueueAndPause(t *testing.T) {
 			t.Fatalf("%q didn't start", want)
 		}
 	}
-	s.Sync(one)
+	s.Sync(one, "")
 	next("one")
-	s.Sync(two)
-	s.Sync(two)
-	s.Sync(one) // while it runs: once more, afterwards
+	s.Sync(two, "")
+	s.Sync(two, "")
+	s.Sync(one, "") // while it runs: once more, afterwards
 
 	s.SetPaused(true)
 	got := s.wait(t, one, func(p Project) bool { return p.Status == Queued })
@@ -418,58 +408,6 @@ func TestQueueAndPause(t *testing.T) {
 	}
 }
 
-func TestGitDuringSync(t *testing.T) {
-	t.Parallel()
-	var broken bool
-	f := &fakeCloud{upload: func(context.Context, int, cloud.Copy) (cloud.Left, error) {
-		if broken {
-			return cloud.Left{InUse: []string{"clip.bin"}}, nil
-		}
-		return cloud.Left{}, nil
-	}}
-	s := start(t, f)
-	root := newProject(t, map[string]string{"assets": "personal"})
-	online := t.TempDir()
-	git(t, online, "init", "--quiet", "--bare")
-	git(t, root, "init", "--quiet")
-	git(t, root, "remote", "add", "origin", online)
-	git(t, root, "add", ".")
-	git(t, root, "commit", "--quiet", "-m", "one")
-	s.add(t, root)
-
-	got := s.syncNow(t, root)
-	if got.Status != Synced || got.Folders[0].Tracked != 1 {
-		t.Errorf("first sync: %+v", got)
-	}
-	if git(t, online, "rev-parse", "main") != git(t, root, "rev-parse", "HEAD") {
-		t.Error("the saved version wasn't pushed")
-	}
-	if status := git(t, root, "status", "--porcelain"); !strings.Contains(status, ".gitignore") || strings.Contains(status, "assets") {
-		t.Errorf("status: %s", status)
-	}
-
-	// Not everything is in the cloud, so it stays in git.
-	broken = true
-	s.StopTracking(root, "assets")
-	if got := s.wait(t, root, settled); got.Status != WillRetry || got.Folders[0].Tracked != 1 {
-		t.Errorf("untracked before it was uploaded: %+v", got)
-	}
-	broken = false
-	if got := s.syncNow(t, root); got.Folders[0].Tracked != 1 {
-		t.Errorf("untracked without being asked again: %+v", got)
-	}
-	s.StopTracking(root, "assets")
-	if got := s.wait(t, root, settled); got.Status != Synced || got.Folders[0].Tracked != 0 {
-		t.Errorf("still tracked: %+v", got)
-	}
-	if _, err := os.Stat(filepath.Join(root, "assets", "clip.bin")); err != nil {
-		t.Errorf("the local file: %v", err)
-	}
-	if n := git(t, root, "rev-list", "--count", "HEAD"); n != "1" {
-		t.Errorf("syncing made a commit: %s", n)
-	}
-}
-
 func TestForget(t *testing.T) {
 	t.Parallel()
 	s := start(t, &fakeCloud{})
@@ -485,15 +423,16 @@ func TestFoldersStayListedWhileSyncStarts(t *testing.T) {
 	t.Parallel()
 	asked, answer := make(chan struct{}), make(chan struct{})
 	var once sync.Once
-	f := &fakeCloud{exists: func() {
+	f := &fakeCloud{exists: func() error {
 		once.Do(func() { close(asked); <-answer })
+		return nil
 	}}
 	s := start(t, f)
 	root := newProject(t, map[string]string{"assets": "personal", "audio": "work"})
 	if err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("cache", project.Nowhere, "") }); err != nil {
 		t.Fatal(err)
 	}
-	s.Sync(root)
+	s.Sync(root, "")
 	<-asked
 	during := s.Projects()[0]
 	close(answer)
@@ -533,13 +472,14 @@ func TestEditDuringSync(t *testing.T) {
 	write(t, filepath.Join(root, "audio", "a.wav"), "x")
 	s.add(t, root)
 	var once sync.Once
-	f.exists = func() {
+	f.exists = func() error {
 		once.Do(func() {
 			err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("audio", project.Cloud, "work") })
 			if err != nil {
 				t.Error(err)
 			}
 		})
+		return nil
 	}
 	if got := s.syncNow(t, root); got.Status != Synced || len(got.Folders) != 2 {
 		t.Errorf("got %+v", got)
@@ -547,44 +487,5 @@ func TestEditDuringSync(t *testing.T) {
 	want := map[string]bool{"personal:Split Sink/video/assets": true, "work:Split Sink/video/audio": true}
 	if !reflect.DeepEqual(f.folders, want) {
 		t.Errorf("folders %v", f.folders)
-	}
-}
-
-func TestEditAndSaveVersion(t *testing.T) {
-	t.Parallel()
-	s := start(t, &fakeCloud{})
-	root := filepath.Join(t.TempDir(), "plain")
-	write(t, filepath.Join(root, "cache", "big.tmp"), "x")
-	write(t, filepath.Join(root, "notes.txt"), "x")
-	if v, err := s.Version(t.Context(), root); err != nil || v.Repo {
-		t.Errorf("no repository: %+v %v", v, err)
-	}
-	git(t, root, "init", "--quiet")
-	err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("cache", project.Nowhere, "") })
-	if err != nil {
-		t.Fatal(err)
-	}
-	if list := s.Projects(); len(list) != 1 || len(list[0].Folders) != 1 || list[0].Status != Idle {
-		t.Errorf("listed before a sync: %+v", list)
-	}
-	v, err := s.Version(t.Context(), root)
-	if err != nil || !v.Repo || v.Remote || len(v.Changes) != 3 {
-		t.Errorf("changes: %+v %v", v, err)
-	}
-	if saved, _, err := s.SaveVersion(t.Context(), root, "first"); err != nil || !saved {
-		t.Errorf("save: %v %v", saved, err)
-	}
-	if got := git(t, root, "ls-files"); got != ".gitignore\n.split-sink/project.json\nnotes.txt" {
-		t.Errorf("in git: %q", got)
-	}
-	// Renamed: it is found again under its new name.
-	if err := os.Rename(filepath.Join(root, "cache"), filepath.Join(root, "temp")); err != nil {
-		t.Fatal(err)
-	}
-	if err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.MoveRoute("cache", "temp") }); err != nil {
-		t.Fatal(err)
-	}
-	if got := git(t, root, "status", "--porcelain", "--untracked-files=all"); strings.Contains(got, "temp") {
-		t.Errorf("the renamed folder shows up in git: %q", got)
 	}
 }

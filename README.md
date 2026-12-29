@@ -3,8 +3,8 @@
 One project folder, synced to all the right places.
 
 A Windows tray app for projects that mix small files and huge ones. Right-click
-a folder, choose where it goes, and it stays out of git and is copied to Google
-Drive.
+a folder, choose where it goes, and Sync keeps it the same in Google Drive and on
+all your PCs. Everything else goes to git.
 
 **Status:** beta. It works, but expect rough edges, and keep another copy of anything
 you can't lose. Please [report problems](https://github.com/harvey-withington/split-sink-1.0/issues).
@@ -20,7 +20,7 @@ Download the newest version from
 | `SplitSink-…-portable.zip` | Unzip it anywhere and run `SplitSink.exe` |
 
 - **Needs:** 64-bit Windows 10 or 11, and [Git for Windows](https://git-scm.com/downloads/win)
-  to save versions.
+  for everything that doesn't go to Drive.
 - **Windows may warn you** the first time, as the files aren't signed: choose
   **More info > Run anyway**. `SHA256SUMS.txt` lets you check a download.
 - **Settings** are in `%APPDATA%\SplitSink`, or for the portable app in a `data`
@@ -37,9 +37,25 @@ Download the newest version from
 2. Right-click your main project folder and choose **Split Sink > Make this a
    project**. On Windows 11 it is under **Show more options**.
 3. Everything goes to git unless you say otherwise: right-click a folder in the
-   project to send it to Google Drive or nowhere, then choose **Sync now**.
+   project to send it to Google Drive or nowhere.
+4. Choose **Sync now**, and do that again whenever you like.
 
 The window does the same, with all your projects and their folders in one place.
+
+### What Sync does
+
+It works both ways, for Google Drive and git alike:
+
+- What you changed, added or deleted here goes there, and the other way round.
+- If a file changed in both places, Split Sink asks which one to keep, or both.
+- If a whole folder has lost its files, it asks before deleting anything.
+- Files that are replaced or deleted are kept: in Drive in `Split Sink/_previous`, on
+  the PC in the project's `.split-sink/local/previous`, and for git in its history.
+- For git it saves a version, gets the versions from the online copy and sends its
+  own. You can say what changed, but don't have to.
+
+Files you add on Google Drive's website aren't synced: Google only shows
+Split Sink what it uploaded itself.
 
 ### On another PC
 
@@ -47,13 +63,8 @@ The project file goes to git with everything else, and says which folder is wher
 Drive. So on another PC:
 
 1. Connect the same Google account, with the same nickname.
-2. Choose **Open from Git…** and give the address of the repository, or add a
-   project you cloned yourself.
-3. Choose **Download missing files**.
-
-A download only adds files; it never replaces or deletes any. A sync doesn't
-replace files that are newer in Drive either, unless you say so. To get later
-versions from git, use `git pull`: Split Sink doesn't do that yet.
+2. Choose **Add a project…** and give the address of the repository. Its Drive
+   folders come with it.
 
 ## Building
 

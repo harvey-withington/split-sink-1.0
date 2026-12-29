@@ -4,10 +4,10 @@ import (
 	"context"
 	"errors"
 	"net"
-	"os"
 	"time"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 )
@@ -21,10 +21,8 @@ const (
 	Syncing   Status = "syncing"
 	Synced    Status = "synced"
 	WillRetry Status = "willRetry" // some files were in use
+	Asking    Status = "asking"    // the user has to choose something
 	Failed    Status = "failed"
-
-	Downloading Status = "downloading"
-	Downloaded  Status = "downloaded"
 )
 
 // Code says what kind of problem there is, for the UI to put into words.
@@ -40,7 +38,7 @@ const (
 	Offline        Code = "offline"
 	IgnoreBlock    Code = "ignoreBlock"
 	PushBehind     Code = "pushBehind"
-	NewerInDrive   Code = "newerInDrive"  // Folder.Newer says which files
+	NoIdentity     Code = "noIdentity"    // git doesn't know the user's name
 	NotInDrive     Code = "notInDrive"    // Detail is the account
 	NoDriveFolder  Code = "noDriveFolder" // the project file doesn't name it yet
 	Other          Code = "other"
@@ -60,17 +58,26 @@ type Folder struct {
 	Status   Status              `json:"status"`
 	Progress cloud.Progress      `json:"progress"`
 	InUse    []string            `json:"inUse"`
-	// Newer are the files that weren't uploaded, as Drive has newer ones.
-	Newer []string `json:"newer"`
-	// Differs are the files that a download left alone, as they aren't the
-	// same as the ones in Drive.
-	Differs []string `json:"differs"`
-	// InDrive is whether the project file says where it is in Drive.
-	InDrive bool     `json:"inDrive"`
-	Problem *Problem `json:"problem"`
+	// Conflicts are the files that changed here and in Drive.
+	Conflicts []conflict.File `json:"conflicts"`
+	// Emptied is the side where every file is gone, if the user has to say
+	// whether that was meant.
+	Emptied cloud.Emptied `json:"emptied"`
+	Problem *Problem      `json:"problem"`
 	// Tracked is how many of its files are still in git.
 	Tracked int `json:"tracked"`
 }
+
+// Git is where the files of a project go that have no other destination.
+type Git string
+
+const (
+	GitUnknown Git = ""        // until the first sync
+	GitMissing Git = "missing" // it isn't installed
+	GitNone    Git = "none"    // the project isn't a repository
+	GitLocal   Git = "local"   // versions on this PC only
+	GitOnline  Git = "online"
+)
 
 // Project is a project's state.
 type Project struct {
@@ -80,6 +87,11 @@ type Project struct {
 	LastSync time.Time `json:"lastSync"` // when everything last synced; zero if never
 	Folders  []Folder  `json:"folders"`
 	Problems []Problem `json:"problems"` // those of no one folder
+	Git      Git       `json:"git"`
+	// Conflicts are the files that changed here and in git's online copy.
+	Conflicts []conflict.File `json:"conflicts"`
+	// TooLarge are the files that were left out of git, as GitHub refuses them.
+	TooLarge []string `json:"tooLarge"`
 }
 
 // errNoDriveFolder means the project file doesn't name a folder's Drive folder.
@@ -109,6 +121,8 @@ func problemOf(err error) *Problem {
 		code = IgnoreBlock
 	case errors.Is(err, gitrepo.ErrBehind):
 		code = PushBehind
+	case errors.Is(err, gitrepo.ErrNoIdentity):
+		code = NoIdentity
 	case errors.Is(err, errNoDriveFolder):
 		code = NoDriveFolder
 	case errors.As(err, &network) && !errors.Is(err, context.Canceled):
@@ -117,8 +131,4 @@ func problemOf(err error) *Problem {
 	return &Problem{Code: code, Detail: err.Error()}
 }
 
-// missing reports whether a routed folder is gone from this PC.
-func missing(path string) bool {
-	info, err := os.Stat(path)
-	return errors.Is(err, os.ErrNotExist) || err == nil && !info.IsDir()
-}
+func noConflicts() []conflict.File { return []conflict.File{} } // not null in JSON
