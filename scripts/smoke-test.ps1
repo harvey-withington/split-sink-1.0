@@ -50,6 +50,11 @@ public static class Win {
     }, IntPtr.Zero);
     return found;
   }
+  [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr h, uint cmd);
+  public static bool IsAbove(IntPtr h, IntPtr other) {
+    for (h = GetWindow(h, 2); h != IntPtr.Zero; h = GetWindow(h, 2)) if (h == other) return true;
+    return false;
+  }
   public static bool HasIcon(IntPtr hwnd, uint id) {
     var i = new IconId { hwnd = hwnd, id = id }; i.size = Marshal.SizeOf(i);
     Rect r; return Shell_NotifyIconGetRect(ref i, out r) == 0;
@@ -57,6 +62,7 @@ public static class Win {
 }
 '@
 
+Add-Type -AssemblyName System.Windows.Forms
 # Per-monitor aware, or window sizes come back scaled and screenshots are cropped.
 [void][Win]::SetProcessDpiAwarenessContext(-4)
 
@@ -79,6 +85,15 @@ function Assert-That([string]$What, [scriptblock]$Condition, [int]$Seconds = 15)
 function Get-Launches { @(Get-Content $log -ErrorAction SilentlyContinue | Where-Object { $_ -match 'msg=launch' }) }
 function Get-Running { @($ours | Where-Object { -not $_.HasExited }) }
 
+# Puts a window of our own in front of the app's.
+function Set-Cover {
+    if (-not $script:cover) { $script:cover = [Windows.Forms.Form]@{ Text = 'Smoke test'; Width = 400; Height = 200; StartPosition = 'CenterScreen' }; $cover.Show() }
+    $cover.TopMost = $true; $cover.TopMost = $false
+    [Windows.Forms.Application]::DoEvents()
+    if ([Win]::IsAbove($window, $cover.Handle)) { throw 'The cover is not in front.' }
+}
+function Test-InFront { [Windows.Forms.Application]::DoEvents(); [Win]::IsWindowVisible($window) -and [Win]::IsAbove($window, $cover.Handle) }
+
 $WM_CLOSE = 0x10; $WM_COMMAND = 0x111; $trayIconId = 100; $menuOpen = 9; $menuQuit = 10
 try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
@@ -97,20 +112,26 @@ try {
     "      after $($timer.ElapsedMilliseconds) ms"
     Assert-That 'its folder reaches the running app intact' { (Get-Launches)[-1] -match 'sync-now' -and (Get-Launches)[-1] -match 'Présentation été\\\\日本|Présentation été\\日本' }
     Assert-That 'and its project is synced' { $list = Get-Content "$data\projects.json" -Raw -ErrorAction SilentlyContinue; $list -match '"Smoke test"' -and $list -notmatch '"0001-' }
-    Start-Sleep -Milliseconds 500
-    Assert-That 'Sync now leaves the window hidden' { -not [Win]::IsWindowVisible($window) } 1
+    Assert-That 'and the end of it told in a notification' { Get-Content $log | Where-Object { $_ -match 'level=INFO msg=notification' } }
+    Assert-That 'Sync now shows the window' { [Win]::IsWindowVisible($window) }
 
-    # What Explorer's menu does without the window.
+    # Explorer's menu, with the window open behind another.
+    Set-Cover
     [void](Start-App '--send-to', 'git', $inProject)
     Assert-That 'Default (git) takes the folder out of the project file' { (Get-Content "$project\.split-sink\project.json" -Raw) -notmatch '日本' }
+    Assert-That 'and brings the window to the front' { Test-InFront }
+    Set-Cover
     [void](Start-App '--add-project', $fresh)
     Assert-That 'Make this a project does' { Test-Path "$fresh\.split-sink\project.json" }
-    Assert-That 'each is answered in a notification' { @(Get-Content $log | Where-Object { $_ -match 'level=INFO msg=notification' }).Count -ge 3 }
-    Start-Sleep -Milliseconds 500
-    Assert-That 'which Windows accepts' { -not (Get-Content $log | Where-Object { $_ -match 'level=ERROR' }) } 1
-    Assert-That 'with the window still hidden' { -not [Win]::IsWindowVisible($window) } 1
+    Assert-That 'so does that' { Test-InFront }
+    Set-Cover
+    [void](Start-App '--sync-now', $inProject)
+    Assert-That 'and Sync now' { Test-InFront }
+    Set-Cover
     [void](Start-App '--open-project', $inProject)
-    Assert-That 'Open in Split Sink shows the window' { [Win]::IsWindowVisible($window) }
+    Assert-That 'and Open in Split Sink' { Test-InFront }
+    Start-Sleep -Milliseconds 500
+    Assert-That 'without errors' { -not (Get-Content $log | Where-Object { $_ -match 'level=ERROR' }) } 1
     if ($Screenshot) {
         Start-Sleep 3
         $r = [Win+Rect]::new(); [void][Win]::GetWindowRect($window, [ref]$r)
@@ -122,12 +143,13 @@ try {
 
     [void][Win]::PostMessage($window, $WM_CLOSE, 0, 0)
     [void](Wait-Until { -not [Win]::IsWindowVisible($window) })
+    Set-Cover
     [void](Start-App '--sync-to', $plain)
-    Assert-That 'Sync to… shows the window again' { [Win]::IsWindowVisible($window) }
+    Assert-That 'Sync to… shows a closed window, in front' { Test-InFront }
     # Windows only gives focus to launches from the app in front, which this script
     # rarely is and Explorer always is, so this can't fail the test.
-    $inFront = Wait-Until { [Win]::GetForegroundWindow() -eq $window } 2
-    "NOTE  in front of other windows: $inFront"
+    $focused = Wait-Until { [Win]::GetForegroundWindow() -eq $window } 2
+    "NOTE  has the keyboard: $focused"
 
     [void][Win]::PostMessage($window, $WM_CLOSE, 0, 0)
     [void](Wait-Until { -not [Win]::IsWindowVisible($window) })
@@ -149,6 +171,7 @@ try {
     Assert-That 'and exactly one app is left running' { (Get-Running).Count -eq 1 }
     "      $((Get-Launches).Count - $before) of 8 arrived, $((Get-Running).Count) running"
 } finally {
+    if ($cover) { $cover.Dispose() }
     Get-Running | ForEach-Object { $_.Kill(); $_.WaitForExit() }
     Start-Sleep 1 # its WebView2 processes let go of the folder
     Remove-Item $data -Recurse -Force -Confirm:$false -ErrorAction SilentlyContinue

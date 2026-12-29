@@ -113,9 +113,9 @@ func TestAddProject(t *testing.T) {
 		t.Error("listed a folder outside the project")
 	}
 	for _, test := range []struct{ folder, dest, want string }{
-		{"assets", "cloud:personal", "Goes to Google Drive (personal). Choose Sync now when you are ready."},
-		{"cache", "nowhere", "Stays on this PC only."},
-		{"cache", "git", "Goes to git again, with the rest of the project."},
+		{"assets", "cloud:personal", "goes to Google Drive (personal) when you click Sync."},
+		{"cache", "nowhere", "stays on this PC only."},
+		{"cache", "git", "goes to git again, with the rest of the project."},
 	} {
 		if got, err := a.sendTo(root, filepath.Join(root, test.folder), test.dest); err != nil || got != test.want {
 			t.Errorf("%s to %s: %q %v", test.folder, test.dest, got, err)

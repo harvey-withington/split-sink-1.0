@@ -12,9 +12,10 @@ import (
 	"github.com/harvey-withington/split-sink-1.0/app/internal/syncer"
 )
 
-// This is the app without its window: what Explorer's menu does, answered in
-// notifications. Windows draws those, so their strings live here and not in
-// the frontend's locales. The window opens only when there is something to ask.
+// This is what Explorer's menu does. Each choice brings the window to the front
+// at what it is about, with a message. The end of a sync is also told in a
+// notification, as the window may be behind others by then. These strings are
+// made here, not in the frontend's locales.
 
 // handle does what a launch asks for.
 func (a *App) handle(in launch.Intent) {
@@ -53,7 +54,7 @@ func (a *App) projectOf(in launch.Intent) (string, bool) {
 	if other := a.syncer.CopyOf(root); other != "" {
 		a.ask(RequestCopied, root, other)
 	} else {
-		a.notify(in.Path, err.Error(), true)
+		a.ask(RequestProblem, "", in.Path+": "+err.Error())
 	}
 	return "", false
 }
@@ -67,12 +68,14 @@ func (a *App) handleIn(root string, in launch.Intent) {
 		a.announce[root] = true
 		a.mu.Unlock()
 		a.syncer.Sync(root, "")
+		a.ask(RequestProject, root, "")
 	case launch.ActionSendTo:
+		kind := RequestProject
 		message, err := a.sendTo(root, in.Path, in.Dest)
 		if err != nil {
-			message = err.Error()
+			kind, message = RequestProblem, err.Error()
 		}
-		a.notify(filepath.Base(in.Path), message, err != nil)
+		a.ask(kind, root, filepath.Base(in.Path)+": "+message)
 	}
 }
 
@@ -91,15 +94,15 @@ func (a *App) sendTo(root, folder, dest string) (string, error) {
 		return "", err
 	}
 	message := map[project.Destination]string{
-		toGit:           "Goes to git again, with the rest of the project.",
-		project.Nowhere: "Stays on this PC only.",
-		project.Cloud:   fmt.Sprintf("Goes to Google Drive (%s). Choose Sync now when you are ready.", account),
+		toGit:           "goes to git again, with the rest of the project.",
+		project.Nowhere: "stays on this PC only.",
+		project.Cloud:   fmt.Sprintf("goes to Google Drive (%s) when you click Sync.", account),
 	}[info.To]
 	switch {
 	case info.To == toGit && len(info.Large) > 0:
 		message += fmt.Sprintf(" It has files over 100 MB, which GitHub doesn't accept: %d.", len(info.Large))
 	case info.To == project.Nowhere && info.Tracked > 0:
-		message += fmt.Sprintf(" Files still in git: %d. To take them out, choose Open in Split Sink.", info.Tracked)
+		message += fmt.Sprintf(" Files still in git: %d. To take them out, choose Take out of git….", info.Tracked)
 	}
 	return message, nil
 }
@@ -108,13 +111,13 @@ func (a *App) makeProject(folder string) {
 	root, err := a.AddProject(folder)
 	switch {
 	case err == nil && root == folder:
-		a.notify(filepath.Base(root), "Is now a project. Right-click the folders in it to choose where they go.", false)
+		a.ask(RequestProject, root, filepath.Base(root)+" is now a project.")
 	case err == nil:
-		a.notify(filepath.Base(folder), "Is already in the project "+root+".", false)
+		a.ask(RequestProject, root, filepath.Base(folder)+" is already in the project "+root+".")
 	case a.syncer.CopyOf(root) != "":
 		a.ask(RequestCopied, root, a.syncer.CopyOf(root))
 	default:
-		a.notify(filepath.Base(folder), err.Error(), true)
+		a.ask(RequestProblem, "", filepath.Base(folder)+": "+err.Error())
 	}
 }
 

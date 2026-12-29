@@ -24,10 +24,10 @@ type RequestKind string
 
 const (
 	RequestSyncTo     RequestKind = "syncTo"     // ask where the folder Path goes
-	RequestProject    RequestKind = "project"    // the project at Path
+	RequestProject    RequestKind = "project"    // the project at Path; Detail says what was done
 	RequestNotProject RequestKind = "notProject" // Path is in no project
 	RequestCopied     RequestKind = "copied"     // the project at Path is a copy
-	RequestProblem    RequestKind = "problem"    // Detail says what went wrong
+	RequestProblem    RequestKind = "problem"    // Detail says what went wrong, in the project at Path if any
 )
 
 // Request comes from Explorer or the tray. Each has a new ID.
@@ -141,9 +141,13 @@ func (a *App) ask(kind RequestKind, path, detail string) {
 	a.show()
 }
 
+// show brings the window in front of all others. Windows can refuse to let an
+// app do that, except by being on top of everything, so it is for a moment.
 func (a *App) show() {
 	runtime.WindowUnminimise(a.ctx)
 	runtime.WindowShow(a.ctx)
+	runtime.WindowSetAlwaysOnTop(a.ctx, true)
+	runtime.WindowSetAlwaysOnTop(a.ctx, false)
 }
 
 // changed tells the window and the tray. Nothing is shown any more once the

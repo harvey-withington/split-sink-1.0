@@ -2,6 +2,7 @@
   import { app, type GitHubOffer, type Project } from '../lib/bridge'
   import { t } from '../lib/i18n'
   import { attempt } from '../lib/ui.svelte'
+  import CopyButton from './CopyButton.svelte'
   import PathActions from './PathActions.svelte'
 
   // Where a project's online copy is, and how to give it one or another: new on
@@ -72,7 +73,7 @@
 
 {#if current}
   <p class="row">
-    <span>{t(onThisPC ? 'online.folder' : 'online.at')} <span class="path">{current}</span>{#if onThisPC}{' '}<PathActions path={current} />{/if}</span>
+    <span>{t(onThisPC ? 'online.folder' : 'online.at')} <span class="path">{current}</span>{' '}{#if onThisPC}<PathActions path={current} />{:else}<CopyButton text={current} kind="address" />{/if}</span>
     {#if !changing}<button disabled={project.status === 'syncing'} onclick={() => (changing = true)}>{t('online.change')}</button>{/if}
   </p>
   {#if onThisPC}<p class="muted">{t('online.folderHint')}</p>{/if}

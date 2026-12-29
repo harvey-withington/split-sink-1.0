@@ -58,6 +58,7 @@ over it. Shared pieces are in `src/components/`:
 | `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone |
 | `Conflicts` | `root`, `folder`, `files` | Files that changed here and in Drive, or in git when `folder` is "": keep this one, that one or both, for one file or all |
 | `PathActions` | `path`, `tabbable?` | Open in Explorer and Copy path. Goes beside every folder and full or partial path on screen |
+| `CopyButton` | `text`, `kind`, `tabbable?` | Copies a path or a web address. A path gets it from `PathActions` |
 | `PathLine` | `path`, `label?` | A full path on a line of its own, with its `PathActions` |
 | `FileList` | `title`, `folder`, `files` | Files that need a mention, folded under a line that says why |
 | `DestinationSelect` | `project`, `path`, `to`, `account`, `accounts` | Where a folder goes; saves at once, asks before large files go to git |
@@ -83,9 +84,10 @@ over it. Shared pieces are in `src/components/`:
 | `Accordion` | `lib/accordion.svelte.ts` | What is open in a list that folds, one at a time or many |
 | `onScreen(callback)` | `lib/attachments.ts` | Whether an element is on screen |
 
-Everything the window does with folders can also be done from Explorer's menu,
-which answers in notifications (`app_explorer.go`). It opens the window only to
-ask something.
+Everything the window does with folders can also be done from Explorer's menu
+(`app_explorer.go`). Each choice there brings the window to the front, at the
+project it is about, and says what was done in a toast. The end of a sync is also
+told in a notification, as the window may be behind others by then.
 
 The user sets a project up once, and then only needs Sync. Don't add a button for a
 step that Sync could take by itself; add a question only where a wrong guess could

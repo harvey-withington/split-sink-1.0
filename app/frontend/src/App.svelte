@@ -40,10 +40,9 @@
       case 'syncTo':
         return syncTo(request.path)
       case 'project':
-        return openProject(request.path)
       case 'problem':
-        showToast(request.detail, 'error')
-        return openProjects()
+        if (request.detail) showToast(request.detail, request.kind === 'problem' ? 'error' : 'info')
+        return request.path ? openProject(request.path) : openProjects()
       default:
         view = { name: 'notice', request }
     }

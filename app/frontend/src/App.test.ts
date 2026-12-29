@@ -404,6 +404,21 @@ test('the online copy is shown, and can be changed', async () => {
   expect(await button('Change…')).toBeVisible()
 })
 
+test('the address of the online copy can be copied', async () => {
+  const bindings = start({ ...base, request: request('project', root) })
+  await userEvent.click(await button('Copy the address https://example.com/video.git'))
+  expect(bindings.CopyText).toHaveBeenCalledWith('https://example.com/video.git')
+  expect(await screen.findByText('Address copied.')).toBeVisible()
+})
+
+test('what was done from Explorer is shown with its project', async () => {
+  start({ ...base, request: request('project', root, 'docs: stays on this PC only.') })
+  expect(await screen.findByText('docs: stays on this PC only.')).toBeVisible()
+  expect(await button('Change…')).toBeVisible()
+  emit({ ...base, request: { ...request('problem', '', 'It went wrong.'), id: 2 } })
+  expect(await screen.findByRole('alert')).toHaveTextContent('It went wrong.')
+})
+
 test('conflicts are settled one by one or all at once', async () => {
   const conflict = (path: string) => ({
     path,
