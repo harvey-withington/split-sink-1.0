@@ -7,6 +7,7 @@ import (
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/keep"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 )
 
@@ -72,6 +73,14 @@ func (s *Syncer) commit(ctx context.Context, root string) (*gitrepo.Repo, error)
 	}
 	// First, or a folder that belongs in the cloud could end up in git.
 	if err := repo.Ignore(ctx, p.OutsideGit()); err != nil {
+		return nil, err
+	}
+	// Those in routed folders are for syncFolder.
+	err = keep.Folders(root, keep.Rules{
+		Skip:    func(folder string) bool { return folder == ".split-sink" },
+		Ignored: func(paths []string) (map[string]bool, error) { return repo.Ignored(ctx, paths) },
+	})
+	if err != nil {
 		return nil, err
 	}
 	tooLarge, err := repo.Save(ctx, note)

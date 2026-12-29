@@ -51,6 +51,8 @@ It works both ways, for Google Drive and git alike:
 - If a whole folder has lost its files, it asks before deleting anything.
 - Files that are replaced or deleted are kept: in Drive in `Split Sink/_previous`, on
   the PC in the project's `.split-sink/local/previous`, and for git in its history.
+- Empty folders are synced too, with a small hidden `.gitkeep` file in them. It goes
+  once the folder has files.
 - For git it saves a version, gets the versions from the online copy and sends its
   own. You can say what changed, but don't have to.
 

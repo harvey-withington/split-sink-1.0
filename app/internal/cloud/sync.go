@@ -4,6 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"path"
+	"slices"
+	"strings"
 	"sync/atomic"
 	"time"
 
@@ -22,6 +25,14 @@ const (
 
 // ignored are files that belong to one PC, and halves of downloads.
 var ignored = []string{"Thumbs.db", "desktop.ini", ".DS_Store", "*.ss-partial"}
+
+// IsJunk reports whether files of this name aren't synced.
+func IsJunk(name string) bool {
+	return slices.ContainsFunc(ignored, func(pattern string) bool {
+		match, _ := path.Match(strings.ToLower(pattern), strings.ToLower(name))
+		return match
+	})
+}
 
 // ErrNotInDrive means an account's Drive has no such folder that Split Sink
 // can see. It only sees what was uploaded with the same Google account.

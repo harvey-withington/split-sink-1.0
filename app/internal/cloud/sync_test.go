@@ -14,6 +14,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/keep"
 )
 
 func content(t *testing.T, path string) string {
@@ -345,6 +346,64 @@ func TestEmptiedFolderIsAQuestion(t *testing.T) {
 			expect(t, "deleted here", one.path(""), nil)
 			expect(t, "deleted in Drive", w.drive, nil)
 		})
+	}
+}
+
+// The files that keep empty folders come and go like others, but leave no old
+// copies, and a folder with nothing else in it has been emptied.
+func TestKeptFolders(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	one, two := w.pc(), w.pc()
+	kept := func(p *pc) {
+		t.Helper()
+		if err := keep.Folders(p.path(""), keep.Rules{}); err != nil {
+			t.Fatal(err)
+		}
+		p.sync()
+	}
+	one.write("a.txt", "a")
+	one.write("b.txt", "b")
+	if err := os.MkdirAll(one.path("day 1/raw"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	kept(one)
+	kept(two)
+	if content(t, two.path("day 1/raw/"+keep.Name)) != keep.Text {
+		t.Error("the empty folder didn't arrive")
+	}
+
+	two.write("day 1/raw/clip.mov", "clip")
+	kept(two)
+	kept(one)
+	expect(t, "with a file in it", one.path(""), map[string]string{"a.txt": "a", "b.txt": "b", "day 1/raw/clip.mov": "clip"})
+	if _, err := os.Stat(w.old); err == nil {
+		t.Error("an old copy of a file that nobody misses")
+	}
+
+	// Deleted on one PC, it doesn't come back from the other.
+	if err := os.RemoveAll(one.path("day 1")); err != nil {
+		t.Fatal(err)
+	}
+	kept(one)
+	kept(two)
+	kept(one)
+	for _, p := range []*pc{one, two} {
+		if _, err := os.Stat(p.path("day 1")); err == nil {
+			t.Error("the deleted folder is back")
+		}
+	}
+
+	if err := os.Mkdir(one.path("new"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	one.remove("a.txt")
+	one.remove("b.txt")
+	if err := keep.Folders(one.path(""), keep.Rules{}); err != nil {
+		t.Fatal(err)
+	}
+	if result, err := one.try(t.Context(), nil); err != nil || result.Emptied != EmptiedHere {
+		t.Errorf("emptied without a question: %+v %v", result, err)
 	}
 }
 

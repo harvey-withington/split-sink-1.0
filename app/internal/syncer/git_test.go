@@ -110,6 +110,42 @@ func TestSyncIsAllItTakes(t *testing.T) {
 	}
 }
 
+func TestEmptyFoldersReachTheOtherPC(t *testing.T) {
+	t.Parallel()
+	one, two, here, there, online := twoPCs(t)
+	for _, folder := range []string{"plan", "assets/raw", "built/x"} {
+		if err := os.MkdirAll(filepath.Join(here, folder), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(t, filepath.Join(here, "built", ".gitignore"), "*\n")
+	one.syncNow(t, here)
+	if got := two.syncNow(t, there); got.Status != Synced || missing(filepath.Join(there, "plan")) {
+		t.Errorf("no plan: %+v", got)
+	}
+	if got := git(t, online, "ls-tree", "-r", "--name-only", "main"); strings.Contains(got, "built") || strings.Contains(got, "assets") {
+		t.Errorf("in git: %q", got)
+	}
+	if read(t, here, "assets", "raw", ".gitkeep") == "(none)" {
+		t.Error("nothing for Drive")
+	}
+
+	write(t, filepath.Join(there, "plan", "notes.txt"), "x")
+	two.syncNow(t, there)
+	one.syncNow(t, here)
+	if read(t, here, "plan", "notes.txt") != "x" || read(t, here, "plan", ".gitkeep") != "(none)" {
+		t.Error("the file didn't replace the .gitkeep")
+	}
+	if err := os.RemoveAll(filepath.Join(here, "plan")); err != nil {
+		t.Fatal(err)
+	}
+	one.syncNow(t, here)
+	two.syncNow(t, there)
+	if !missing(filepath.Join(there, "plan")) {
+		t.Error("the deleted folder is still there")
+	}
+}
+
 func TestCloudFolderLeavesGit(t *testing.T) {
 	t.Parallel()
 	one, two, here, there, online := twoPCs(t)

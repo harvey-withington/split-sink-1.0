@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"github.com/rclone/rclone/fs/walk"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/keep"
 )
 
 // session is one sync of one folder.
@@ -88,6 +90,18 @@ func (s *session) list(f fs.Fs) (files map[string]fs.Object, found bool, err err
 	return files, true, cmp.Or(err, clash)
 }
 
+// real counts the files that aren't there just to keep a folder: with only
+// those left, it has been emptied.
+func real[T any](files map[string]T) int {
+	n := 0
+	for key := range files {
+		if path.Base(key) != keep.Name {
+			n++
+		}
+	}
+	return n
+}
+
 // plan compares the two sides and says what to do, in order of path.
 func (s *session) plan() ([]step, error) {
 	here, foundHere, err := s.list(s.here)
@@ -104,12 +118,12 @@ func (s *session) plan() ([]step, error) {
 	if s.job.Restore {
 		s.known = memory{} // so nothing counts as deleted
 	}
-	if len(s.known) > 1 && !s.job.Delete {
+	if real(s.known) > 1 && !s.job.Delete {
 		switch {
-		case len(here) == 0 && len(there) > 0:
+		case real(here) == 0 && real(there) > 0:
 			s.result.Emptied = EmptiedHere
 			return nil, nil
-		case len(there) == 0 && len(here) > 0:
+		case real(there) == 0 && real(here) > 0:
 			s.result.Emptied = EmptiedThere
 			return nil, nil
 		}

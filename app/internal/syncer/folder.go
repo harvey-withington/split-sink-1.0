@@ -4,11 +4,13 @@ import (
 	"context"
 	"errors"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"time"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/keep"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 )
 
@@ -38,6 +40,12 @@ func (s *Syncer) syncFolder(ctx context.Context, p *project.Project, r project.R
 	}
 
 	set(func(f *Folder) { f.Status = Syncing })
+	if !missing(dir) {
+		if err := keep.Folders(dir, keep.Rules{Ignored: junk}); err != nil {
+			fail(problemOf(err))
+			return
+		}
+	}
 	var result cloud.Result
 	err := s.repeat(ctx, func() (err error) {
 		stamp := s.nextStamp()
@@ -76,6 +84,15 @@ func (s *Syncer) syncFolder(ctx context.Context, p *project.Project, r project.R
 			f.Status = Synced
 		}
 	})
+}
+
+// junk picks out the files that aren't synced with Drive.
+func junk(paths []string) (map[string]bool, error) {
+	ignored := map[string]bool{}
+	for _, p := range paths {
+		ignored[p] = cloud.IsJunk(path.Base(p))
+	}
+	return ignored, nil
 }
 
 // repeat tries again while the network may come back.

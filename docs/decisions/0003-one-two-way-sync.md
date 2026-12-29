@@ -29,6 +29,9 @@ changed in two places.
   a deletion.
 - Whatever is replaced or deleted is kept: in Drive under `_previous`, on the PC in
   `.split-sink/local/previous`, and for git in its history.
+- **Empty folders:** Sync puts a hidden `.gitkeep` in each, as neither git nor the
+  comparison with Drive sees folders. It goes when something else is in the
+  folder. Only files with the app's own text in them are ever removed.
 
 ## Consequences
 
@@ -36,5 +39,5 @@ changed in two places.
 - Old copies pile up, as nothing removes them yet.
 - A file that is renamed or moved is uploaded again.
 - The app only sees what it uploaded itself: files that were added on Drive's
-  website stay there, and so do empty folders.
+  website stay there. So do Drive folders whose files were all deleted.
 - Files over GitHub's 100 MB are left out of versions, and the project says so.

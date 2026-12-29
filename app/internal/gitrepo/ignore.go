@@ -74,6 +74,20 @@ func (r *Repo) notIgnored(ctx context.Context, folders []string) ([]string, erro
 	return missed, nil
 }
 
+// Ignored picks out the paths that git leaves out of versions. Folders end in "/".
+func (r *Repo) Ignored(ctx context.Context, paths []string) (map[string]bool, error) {
+	ignored := map[string]bool{}
+	out, err := r.gitInput(ctx, strings.Join(paths, "\x00")+"\x00", "check-ignore", "--stdin", "-z")
+	var failed *Error
+	if errors.As(err, &failed) && failed.Code == 1 {
+		return ignored, nil // none is
+	}
+	for path := range strings.SplitSeq(out, "\x00") {
+		ignored[path] = true
+	}
+	return ignored, err
+}
+
 // withBlock is text with our block listing folders: in place, or moved to the
 // end. With no folders there is no block.
 func withBlock(text string, folders []string, atEnd bool) (string, error) {

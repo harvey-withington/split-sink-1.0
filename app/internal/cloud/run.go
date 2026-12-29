@@ -2,6 +2,7 @@ package cloud
 
 import (
 	"context"
+	"crypto/md5"
 	"errors"
 	"fmt"
 	"path"
@@ -15,6 +16,7 @@ import (
 	"github.com/rclone/rclone/fs/operations"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/keep"
 )
 
 // errMeanwhile means a file changed after it was compared, so the decision
@@ -227,7 +229,11 @@ func (s *session) deleteHere(st step) error {
 	if err := absent(s.aside, s.there, st.path); err != nil {
 		return err
 	}
-	if err := s.putAside(s.aside, st.here); err != nil {
+	if s.isMarker(st.path) {
+		if err := st.here.Remove(s.aside); err != nil {
+			return err
+		}
+	} else if err := s.putAside(s.aside, st.here); err != nil {
 		return err
 	}
 	for dir := path.Dir(st.path); dir != "."; dir = path.Dir(dir) {
@@ -248,11 +254,25 @@ func (s *session) deleteThere(st step) error {
 	}
 	// Its folder stays, even if it is empty now: it may hold files that Drive
 	// doesn't show us.
-	if _, err := operations.Move(s.aside, s.oldThere, nil, st.there.Remote(), st.there); err != nil {
+	if s.isMarker(st.path) {
+		if err := st.there.Remove(s.aside); err != nil {
+			return err
+		}
+	} else if _, err := operations.Move(s.aside, s.oldThere, nil, st.there.Remote(), st.there); err != nil {
 		return err
 	}
 	s.forget(st.path)
 	return nil
+}
+
+var markerMD5 = fmt.Sprintf("%x", md5.Sum([]byte(keep.Text)))
+
+// isMarker reports whether a file that is about to be deleted is one of ours
+// that keeps an empty folder. Nobody misses those, so no old copy is kept.
+func (s *session) isMarker(name string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return path.Base(name) == keep.Name && s.known[keyOf(name)].MD5 == markerMD5
 }
 
 // putAside moves a file on this PC to the replaced and deleted ones.
