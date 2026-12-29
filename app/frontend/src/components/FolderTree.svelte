@@ -55,12 +55,13 @@
     if (active && !children.has('')) void load('')
   })
 
-  // A sync can make folders, and the tree may show them as missing until then.
-  const busy = $derived(project.status === 'syncing')
-  let wasBusy = false
+  // A sync makes folders one after another, and each is shown as missing until
+  // the tree has looked again.
+  const progress = $derived([project.status, ...project.folders.map((folder) => folder.status)].join())
+  let seen = ''
   $effect(() => {
-    if (wasBusy && !busy) untrack(refresh)
-    wasBusy = busy
+    if (seen && seen !== progress) untrack(refresh)
+    seen = progress
   })
 
   $effect(() => {
@@ -140,7 +141,7 @@
   <div class="missing">
     <div class="line">
       <span class="name path">{folder.path}</span>
-      {#if folder.status !== 'idle'}<StatusMark status={folder.status} />{/if}
+      {#if folder.to === 'cloud' && folder.status !== 'idle'}<StatusMark status={folder.status} />{/if}
       <DestinationSelect {project} {accounts} path={folder.path} to={folder.to} account={folder.account} />
       <PathActions path={fullPath(project.root, folder.path)} />
     </div>

@@ -352,7 +352,22 @@ test('a project from Git is added like any other', async () => {
   expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')
   expect(await screen.findByText(/uses the account work/)).toBeVisible()
   expect(await screen.findByText(/Sync brings it from Drive/)).toBeVisible()
-  expect(await screen.findByText(/isn't synced anywhere/)).toBeVisible()
+  expect(await screen.findByText(/that is normal on a new PC/)).toBeVisible()
+})
+
+test('folders still to come from Drive ask for nothing, and join the tree one by one', async () => {
+  const audio: Folder = { ...assets, path: 'audio', status: 'queued' }
+  const footage: Folder = { ...assets, path: 'footage', status: 'syncing' }
+  const here: Subfolder[] = []
+  const project: Project = { ...video, status: 'syncing', folders: [footage, audio] }
+  start({ ...base, projects: [project], request: request('project', root) }, { Subfolders: vi.fn(async () => [...here]) })
+  expect(await screen.findByText(/waiting for its turn/)).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Find the folder…' })).toBeNull()
+
+  here.push({ path: 'footage', name: 'footage', hasFolders: false })
+  emit({ ...base, projects: [{ ...project, folders: [{ ...footage, status: 'synced' }, { ...audio, status: 'syncing' }] }] })
+  expect(await screen.findByRole('treeitem', { name: 'footage' })).toBeVisible()
+  expect(screen.queryByText(/Not on this PC/)).toBeNull()
 })
 
 test('one Sync does it all, with a note for git if there is one', async () => {
