@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -94,6 +95,55 @@ func (r *Repo) Connect(ctx context.Context, address string) error {
 		return errors.Join(err, undo)
 	}
 	return nil
+}
+
+// OnlyHolds reports whether no version in the repository has a file other than
+// these. The project must be the whole repository, without an online copy.
+func (r *Repo) OnlyHolds(ctx context.Context, files ...string) (bool, error) {
+	if r.prefix != "" {
+		return false, nil
+	}
+	if remote, err := r.HasRemote(ctx); err != nil || remote {
+		return false, err
+	}
+	out, err := r.git(ctx, "log", "--all", "-m", "--root", "--format=", "--name-only", "-z")
+	if err != nil {
+		return false, err
+	}
+	for name := range strings.SplitSeq(out, "\x00") {
+		if name = strings.TrimSpace(name); name != "" && !slices.Contains(files, name) {
+			return false, nil
+		}
+	}
+	return true, nil
+}
+
+// TakeOver makes the repository at address the project's online copy, and its
+// files the project's. What is here is replaced, so ask OnlyHolds first.
+func (r *Repo) TakeOver(ctx context.Context, address string) (err error) {
+	if _, err := r.git(ctx, "remote", "add", "--", "origin", strings.TrimSpace(address)); err != nil {
+		return err
+	}
+	last := context.WithoutCancel(ctx) // not halfway
+	defer func() {
+		if err != nil {
+			_, undo := r.git(last, "remote", "remove", "origin")
+			err = errors.Join(err, undo)
+		}
+	}()
+	if _, err := r.git(ctx, "fetch", "--quiet", "origin"); err != nil {
+		return err
+	}
+	if _, err := r.git(ctx, "remote", "set-head", "origin", "--auto"); err != nil {
+		return err
+	}
+	head, err := r.git(ctx, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
+	if err != nil {
+		return err
+	}
+	branch := strings.TrimPrefix(strings.TrimSpace(head), "origin/")
+	_, err = r.git(last, "checkout", "--quiet", "--force", "-B", branch, "--track", "origin/"+branch)
+	return err
 }
 
 // shares fails unless the repository at address has a version in common with

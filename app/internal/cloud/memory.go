@@ -9,6 +9,8 @@ import (
 	"os"
 	"path/filepath"
 	"time"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/swap"
 )
 
 // memory is what a folder's files were like when this PC and Drive last had
@@ -42,7 +44,7 @@ func memoryFile(dir, account, remotePath string) string {
 }
 
 func loadMemory(path string) (memory, error) {
-	raw, err := os.ReadFile(path)
+	raw, err := swap.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return memory{}, nil
 	}
@@ -73,11 +75,8 @@ func (m memory) save(path string) error {
 	if err := makePrivate(filepath.Dir(path)); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path+".tmp", raw, 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(path+".tmp", path); err != nil {
-		return fmt.Errorf("couldn't remember what was synced: %w", errors.Join(err, os.Remove(path+".tmp")))
+	if err := swap.Write(path, raw, 0o644); err != nil {
+		return fmt.Errorf("couldn't remember what was synced: %w", err)
 	}
 	return nil
 }

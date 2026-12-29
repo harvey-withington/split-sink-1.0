@@ -12,8 +12,9 @@ import (
 )
 
 // CloneFolder is the project folder that CloneProject would make: folder itself
-// if that is empty, or else a new one in it, named after the repository. It is
-// "" while the address or the folder is of no use.
+// if that is empty or a project with nothing in it yet, or else a new one in it,
+// named after the repository. It is "" while the address or the folder is of no
+// use.
 func (a *App) CloneFolder(address, folder string) string {
 	entries, err := os.ReadDir(folder)
 	if err != nil {
@@ -21,6 +22,9 @@ func (a *App) CloneFolder(address, folder string) string {
 	}
 	// A whole drive can't be a project, even an empty one.
 	if len(entries) == 0 && len(parents(folder)) > 0 {
+		return folder
+	}
+	if blank, _ := a.syncer.Blank(a.work, folder); blank {
 		return folder
 	}
 	name, err := gitrepo.CloneName(address)
@@ -43,9 +47,10 @@ func (a *App) CloneProject(address, folder string) (string, error) {
 	} else if !info.IsDir() {
 		return "", errors.New(folder + " isn't a folder")
 	}
-	if outer, err := project.FindRoot(folder); err == nil {
+	blank, _ := a.syncer.Blank(a.work, folder)
+	if outer, err := project.FindRoot(folder); err == nil && !blank {
 		return "", fmt.Errorf("that folder is in the project %s; choose one outside it", outer)
-	} else if !errors.Is(err, project.ErrNotProject) {
+	} else if err != nil && !errors.Is(err, project.ErrNotProject) {
 		return "", err
 	}
 
@@ -68,12 +73,21 @@ func (a *App) CloneProject(address, folder string) (string, error) {
 	if dir == "" {
 		return "", errors.New("can't read the folder " + folder)
 	}
-	if err := gitrepo.Clone(ctx, address, dir); err != nil {
+	bring := func() error { return gitrepo.Clone(ctx, address, dir) }
+	if blank {
+		bring = func() error { return a.syncer.TakeOver(ctx, dir, address) }
+	}
+	if err := bring(); err != nil {
 		if ctx.Err() != nil {
 			return "", nil
 		}
 		return "", err
 	}
+	return a.addCloned(dir)
+}
+
+// addCloned adds the project that was just brought to dir, and syncs it.
+func (a *App) addCloned(dir string) (string, error) {
 	root, err := a.AddProject(dir)
 	if err == nil {
 		a.syncer.Sync(root, "")

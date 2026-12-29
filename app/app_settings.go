@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"os"
+	"strings"
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
@@ -109,5 +110,13 @@ func (a *App) DownloadGit() { runtime.BrowserOpenURL(a.ctx, gitDownload) }
 
 // PickFolder shows the folder picker, starting in dir; "" when cancelled.
 func (a *App) PickFolder(title, dir string) (string, error) {
-	return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title, DefaultDirectory: dir})
+	folder, err := runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: title, DefaultDirectory: dir})
+	if err != nil && strings.Contains(err.Error(), pickCancelled) {
+		return "", nil
+	}
+	return folder, err
 }
+
+// pickCancelled is what Wails' folder picker says when it is closed without a
+// choice. Wails has no error for it that can be told apart in another way.
+const pickCancelled = "shellItem is nil"

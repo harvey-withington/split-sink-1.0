@@ -17,6 +17,7 @@ import (
 	"golang.org/x/oauth2/google"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/nickname"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/swap"
 )
 
 const (
@@ -78,7 +79,7 @@ func Open(dir string, secrets SecretStore) (*Cloud, error) {
 		return nil, errors.New("rclone didn't accept Split Sink's account storage; is RCLONE_CONFIG set?")
 	}
 
-	raw, err := os.ReadFile(filepath.Join(dir, accountsFile))
+	raw, err := swap.Read(filepath.Join(dir, accountsFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return c, nil
 	}
@@ -161,11 +162,7 @@ func (c *Cloud) saveLocked(nicknames []string) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(c.dir, accountsFile)
-	if err := os.WriteFile(path+".tmp", raw, 0o600); err != nil {
-		return err
-	}
-	if err := os.Rename(path+".tmp", path); err != nil {
+	if err := swap.Write(filepath.Join(c.dir, accountsFile), raw, 0o600); err != nil {
 		return err
 	}
 	c.nicknames = nicknames

@@ -143,13 +143,26 @@ beforeEach(() => {
 test('adding a project shows its folders, each with a destination', async () => {
   const bindings = start(base, { PickFolder: vi.fn(async () => root) })
   await userEvent.click(await button('Add a project…'))
-  await userEvent.click(await button('Choose the folder…'))
+  expect(await button('Add')).toBeDisabled()
+  await userEvent.click(await button('Choose…'))
+  await userEvent.click(await button('Add'))
   expect(bindings.AddProject).toHaveBeenCalledWith(root)
   expect(await screen.findByLabelText('Where assets goes')).toHaveValue('cloud:personal')
   const cache = await screen.findByLabelText('Where cache goes')
   expect(cache).toHaveValue('git')
   await userEvent.selectOptions(cache, 'nowhere')
   expect(bindings.Route).toHaveBeenCalledWith(expect.objectContaining({ root, path: 'cache', to: 'nowhere', sync: false }))
+})
+
+test('a folder from Explorer is there to add, as it is or from its repository', async () => {
+  const bindings = start({ ...base, request: request('add', root) }, { PickFolder: vi.fn(async () => '') })
+  expect(await screen.findByLabelText(/^Folder/)).toHaveValue(root)
+  await userEvent.click(await button('Choose…')) // and cancel
+  expect(screen.getByLabelText(/^Folder/)).toHaveValue(root)
+  expect(bindings.AddProject).not.toHaveBeenCalled()
+  await userEvent.click(await button('Add'))
+  expect(bindings.AddProject).toHaveBeenCalledWith(root)
+  expect(bindings.CloneProject).not.toHaveBeenCalled()
 })
 
 test('folders are loaded when opened, and those in a routed folder go with it', async () => {
@@ -343,12 +356,12 @@ test('a project from Git is added like any other', async () => {
     { PickFolder: vi.fn(async () => 'D:\\'), Subfolders: vi.fn(async () => []) },
   )
   await userEvent.click(await button('Add a project…'))
-  expect(await button('Clone')).toBeDisabled()
-  await userEvent.type(screen.getByLabelText('Address of the repository'), 'https://example.com/video.git')
+  expect(await button('Add')).toBeDisabled()
+  await userEvent.type(screen.getByLabelText(/^Address of its git repository/), 'https://example.com/video.git')
   await userEvent.click(await button('Choose…'))
   expect(await screen.findByText(/^Project folder:/)).toHaveTextContent('D:\\')
   emit({ ...base, projects: [{ ...video, status: 'queued', folders: [audio, cache] }] })
-  await userEvent.click(await button('Clone'))
+  await userEvent.click(await button('Add'))
   expect(bindings.CloneProject).toHaveBeenCalledWith('https://example.com/video.git', 'D:\\')
   expect(await screen.findByText(/uses the account work/)).toBeVisible()
   expect(await screen.findByText(/Sync brings it from Drive/)).toBeVisible()

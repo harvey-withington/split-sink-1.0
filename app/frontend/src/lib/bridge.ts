@@ -81,7 +81,7 @@ export type Feature = 'explorerMenu' | 'startWithWindows'
 
 export interface Request {
   id: number
-  kind: 'syncTo' | 'project' | 'notProject' | 'copied' | 'problem'
+  kind: 'syncTo' | 'project' | 'add' | 'notProject' | 'copied' | 'problem'
   path: string
   detail: string
 }

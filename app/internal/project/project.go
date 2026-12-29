@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/swap"
 )
 
 const (
@@ -78,7 +80,7 @@ func FindRoot(dir string) (string, error) {
 
 // Load reads the project at root.
 func Load(root string) (*Project, error) {
-	raw, err := os.ReadFile(file(root))
+	raw, err := swap.Read(file(root))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, ErrNotProject
 	}
@@ -170,12 +172,8 @@ func (p *Project) Save() error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	// Written beside the file and swapped in, so a crash can't leave half.
-	if err := os.WriteFile(path+".tmp", text.Bytes(), 0o644); err != nil {
+	if err := swap.Write(path, text.Bytes(), 0o644); err != nil {
 		return err
-	}
-	if err := os.Rename(path+".tmp", path); err != nil {
-		return errors.Join(err, os.Remove(path+".tmp"))
 	}
 	p.raw = out
 	return nil

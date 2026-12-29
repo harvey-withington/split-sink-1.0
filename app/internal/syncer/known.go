@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/swap"
 )
 
 const knownFile = "projects.json"
@@ -29,7 +30,7 @@ type knownDoc struct {
 }
 
 func loadKnown(dir string) ([]known, error) {
-	raw, err := os.ReadFile(filepath.Join(dir, knownFile))
+	raw, err := swap.Read(filepath.Join(dir, knownFile))
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
@@ -48,11 +49,7 @@ func saveKnown(dir string, projects []known) error {
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(dir, knownFile)
-	if err := os.WriteFile(path+".tmp", raw, 0o600); err != nil {
-		return err
-	}
-	return os.Rename(path+".tmp", path)
+	return swap.Write(filepath.Join(dir, knownFile), raw, 0o600)
 }
 
 func sameRoot(a, b string) bool { return strings.EqualFold(filepath.Clean(a), filepath.Clean(b)) }

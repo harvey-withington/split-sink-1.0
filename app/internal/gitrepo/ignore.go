@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/swap"
 )
 
 const (
@@ -22,7 +24,7 @@ var ErrIgnoreBlock = errors.New("the Split Sink section of .gitignore is damaged
 // and leaves every other line alone.
 func (r *Repo) Ignore(ctx context.Context, folders []string) error {
 	path := filepath.Join(r.root, ".gitignore")
-	raw, err := os.ReadFile(path)
+	raw, err := swap.Read(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
@@ -34,7 +36,7 @@ func (r *Repo) Ignore(ctx context.Context, folders []string) error {
 			return err
 		}
 		if text != string(raw) {
-			if err := replaceFile(path, text); err != nil {
+			if err := swap.Write(path, []byte(text), 0o644); err != nil {
 				return err
 			}
 			raw = []byte(text)
@@ -139,14 +141,4 @@ func withBlock(text string, folders []string, atEnd bool) (string, error) {
 // spaces are safe already, between the slashes around it.
 func escape(folder string) string {
 	return strings.NewReplacer(`\`, `\\`, `*`, `\*`, `?`, `\?`, `[`, `\[`).Replace(folder)
-}
-
-func replaceFile(path, text string) error {
-	if err := os.WriteFile(path+".tmp", []byte(text), 0o644); err != nil {
-		return err
-	}
-	if err := os.Rename(path+".tmp", path); err != nil {
-		return errors.Join(err, os.Remove(path+".tmp"))
-	}
-	return nil
 }

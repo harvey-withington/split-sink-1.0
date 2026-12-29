@@ -15,7 +15,7 @@
 
   type View =
     | { name: 'projects'; target: string | null }
-    | { name: 'add' }
+    | { name: 'add'; folder: string }
     | { name: 'syncTo'; folder: string }
     | { name: 'notice'; request: Request }
 
@@ -37,6 +37,9 @@
 
   function answer(request: Request): void {
     switch (request.kind) {
+      case 'add':
+        view = { name: 'add', folder: request.path }
+        return
       case 'syncTo':
         return syncTo(request.path)
       case 'project':
@@ -87,7 +90,9 @@
           <SyncToView state={current} folder={view.folder} ondone={openProject} oncancel={openProjects} />
         {/key}
       {:else if view.name === 'add'}
-        <AddView ondone={openProject} oncancel={openProjects} />
+        {#key view.folder}
+          <AddView initial={view.folder} ondone={openProject} oncancel={openProjects} />
+        {/key}
       {:else if view.name === 'notice'}
         <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />
       {:else}
@@ -95,7 +100,7 @@
           state={current}
           {folds}
           target={view.target}
-          onadd={() => (view = { name: 'add' })}
+          onadd={() => (view = { name: 'add', folder: '' })}
           onsettings={(tab) => (settings = tab)}
         />
       {/if}

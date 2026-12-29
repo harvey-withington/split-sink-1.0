@@ -90,6 +90,9 @@ Everything the window does with folders can also be done from Explorer's menu
 project it is about, and says what was done in a toast. The end of a sync is also
 told in a notification, as the window may be behind others by then.
 
+*Add a project…* is one form, `views/AddView`, wherever it is opened from: a folder
+and, if the project is online already, its address. Explorer fills in the folder.
+
 The user sets a project up once, and then only needs Sync. Don't add a button for a
 step that Sync could take by itself; add a question only where a wrong guess could
 lose work, and say in it what is kept.

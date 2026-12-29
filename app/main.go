@@ -2,6 +2,7 @@
 package main
 
 import (
+	"context"
 	"crypto/sha256"
 	"embed"
 	"encoding/hex"
@@ -64,6 +65,10 @@ func run() error {
 	if err != nil {
 		return err
 	}
+	leaveStart, err := enterStart(instanceID(dir))
+	if err != nil {
+		return err
+	}
 	return wails.Run(&options.App{
 		Title:     "Split Sink",
 		Width:     1040,
@@ -80,8 +85,11 @@ func run() error {
 		HideWindowOnClose: true,
 		AssetServer:       &assetserver.Options{Assets: assets},
 		Bind:              []any{app},
-		OnStartup:         app.startup,
-		OnShutdown:        app.shutdown,
+		OnStartup: func(ctx context.Context) {
+			leaveStart() // other launches can reach this one by now
+			app.startup(ctx)
+		},
+		OnShutdown: app.shutdown,
 		SingleInstanceLock: &options.SingleInstanceLock{
 			UniqueId: instanceID(dir),
 			OnSecondInstanceLaunch: func(second options.SecondInstanceData) {

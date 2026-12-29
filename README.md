@@ -34,8 +34,8 @@ Download the newest version from
 
 1. Connect a Google account in Settings. The Explorer menu is there too, if you
    didn't choose it in the setup.
-2. Right-click your main project folder and choose **Split Sink > Make this a
-   project**. On Windows 11 it is under **Show more options**.
+2. Right-click your main project folder and choose **Split Sink > Add a project…**.
+   On Windows 11 it is under **Show more options**.
 3. Everything goes to git unless you say otherwise: right-click a folder in the
    project to send it to Google Drive or nowhere.
 4. Choose **Sync now**, and do that again whenever you like.
@@ -73,8 +73,8 @@ The project file goes to git with everything else, and says which folder is wher
 Drive. So on another PC:
 
 1. Connect the same Google account, with the same nickname.
-2. Choose **Add a project…** and give the address of the repository. Its Drive
-   folders come with it.
+2. Choose **Add a project…**, in the window or in Explorer's menu, and give a folder
+   and the address of the repository. Its Drive folders come with it.
 
 ## Building
 

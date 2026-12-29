@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log/slog"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/launch"
@@ -26,7 +27,7 @@ func (a *App) handle(in launch.Intent) {
 	case launch.ActionSyncTo:
 		a.ask(RequestSyncTo, in.Path, "")
 	case launch.ActionAddProject:
-		a.makeProject(in.Path)
+		a.addProject(in.Path)
 	case launch.ActionSendTo, launch.ActionSyncNow, launch.ActionOpenProject:
 		if root, ok := a.projectOf(in); ok {
 			a.handleIn(root, in)
@@ -107,17 +108,23 @@ func (a *App) sendTo(root, folder, dest string) (string, error) {
 	return message, nil
 }
 
-func (a *App) makeProject(folder string) {
-	root, err := a.AddProject(folder)
+// addProject asks what the folder becomes, unless it is in a project already.
+func (a *App) addProject(folder string) {
+	root, err := project.FindRoot(folder)
 	switch {
-	case err == nil && root == folder:
-		a.ask(RequestProject, root, filepath.Base(root)+" is now a project.")
-	case err == nil:
-		a.ask(RequestProject, root, filepath.Base(folder)+" is already in the project "+root+".")
-	case a.syncer.CopyOf(root) != "":
-		a.ask(RequestCopied, root, a.syncer.CopyOf(root))
+	case errors.Is(err, project.ErrNotProject):
+		a.ask(RequestAdd, folder, "")
+	case err == nil && root != folder:
+		a.inProject(launch.Intent{Action: launch.ActionOpenProject, Path: folder}, filepath.Base(folder)+" is already in the project "+root+".")
 	default:
-		a.ask(RequestProblem, "", filepath.Base(folder)+": "+err.Error())
+		a.inProject(launch.Intent{Action: launch.ActionOpenProject, Path: folder}, "")
+	}
+}
+
+// inProject shows the project a launch is about, with a message.
+func (a *App) inProject(in launch.Intent, message string) {
+	if root, ok := a.projectOf(in); ok {
+		a.ask(RequestProject, root, message)
 	}
 }
 
@@ -127,10 +134,33 @@ func (a *App) finished(p syncer.Project) {
 	asked := a.announce[p.Root]
 	delete(a.announce, p.Root)
 	a.mu.Unlock()
+	for _, problem := range problemsOf(p) {
+		slog.Warn("sync problem", "project", p.Name, "problem", problem)
+	}
 	if asked {
 		message, problem := result(p)
 		a.notify(p.Name, message, problem)
 	}
+}
+
+// login is a user name or password in an address, which mustn't be logged.
+var login = regexp.MustCompile(`://[^/@\s]+@`)
+
+// problemsOf lists for the log what kept p from being synced.
+func problemsOf(p syncer.Project) []string {
+	var out []string
+	add := func(where string, problem syncer.Problem) {
+		out = append(out, strings.TrimSpace(where+" "+string(problem.Code)+": "+login.ReplaceAllString(problem.Detail, "://")))
+	}
+	for _, problem := range p.Problems {
+		add("", problem)
+	}
+	for _, f := range p.Folders {
+		if f.Problem != nil {
+			add(f.Path, *f.Problem)
+		}
+	}
+	return out
 }
 
 func result(p syncer.Project) (message string, problem bool) {

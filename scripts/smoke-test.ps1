@@ -88,9 +88,14 @@ function Get-Running { @($ours | Where-Object { -not $_.HasExited }) }
 # Puts a window of our own in front of the app's.
 function Set-Cover {
     if (-not $script:cover) { $script:cover = [Windows.Forms.Form]@{ Text = 'Smoke test'; Width = 400; Height = 200; StartPosition = 'CenterScreen' }; $cover.Show() }
-    $cover.TopMost = $true; $cover.TopMost = $false
-    [Windows.Forms.Application]::DoEvents()
-    if ([Win]::IsAbove($window, $cover.Handle)) { throw 'The cover is not in front.' }
+    # The app may still be bringing its window forward for the step before.
+    $covered = Wait-Until {
+        $cover.TopMost = $true; $cover.TopMost = $false
+        [Windows.Forms.Application]::DoEvents()
+        Start-Sleep -Milliseconds 300
+        -not [Win]::IsAbove($window, $cover.Handle)
+    } 5
+    if (-not $covered) { throw 'The cover is not in front.' }
 }
 function Test-InFront { [Windows.Forms.Application]::DoEvents(); [Win]::IsWindowVisible($window) -and [Win]::IsAbove($window, $cover.Handle) }
 
@@ -122,8 +127,8 @@ try {
     Assert-That 'and brings the window to the front' { Test-InFront }
     Set-Cover
     [void](Start-App '--add-project', $fresh)
-    Assert-That 'Make this a project does' { Test-Path "$fresh\.split-sink\project.json" }
-    Assert-That 'so does that' { Test-InFront }
+    Assert-That 'so does Add a project…' { Test-InFront }
+    Assert-That 'which asks first' { -not (Test-Path "$fresh\.split-sink") } 1
     Set-Cover
     [void](Start-App '--sync-now', $inProject)
     Assert-That 'and Sync now' { Test-InFront }
@@ -131,7 +136,7 @@ try {
     [void](Start-App '--open-project', $inProject)
     Assert-That 'and Open in Split Sink' { Test-InFront }
     Start-Sleep -Milliseconds 500
-    Assert-That 'without errors' { -not (Get-Content $log | Where-Object { $_ -match 'level=ERROR' }) } 1
+    Assert-That 'without errors' { -not (Get-Content $log | Where-Object { $_ -match 'level=ERROR|sync problem' }) } 1
     if ($Screenshot) {
         Start-Sleep 3
         $r = [Win+Rect]::new(); [void][Win]::GetWindowRect($window, [ref]$r)
@@ -169,6 +174,7 @@ try {
     1..8 | ForEach-Object { [void](Start-App '--sync-now', "C:\cold\$_") }
     Assert-That '8 launches with no app running all arrive' { (Get-Launches).Count -eq $before + 8 }
     Assert-That 'and exactly one app is left running' { (Get-Running).Count -eq 1 }
+    Assert-That 'which was the only one to start' { @(Get-Content $log | Where-Object { $_ -match 'Environment created' }).Count -eq 2 } 1
     "      $((Get-Launches).Count - $before) of 8 arrived, $((Get-Running).Count) running"
 } finally {
     if ($cover) { $cover.Dispose() }

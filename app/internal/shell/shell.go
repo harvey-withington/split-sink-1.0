@@ -63,7 +63,7 @@ func items(accounts []string) []item {
 		item{key: "21", label: "Default (git)", args: "--send-to git"},
 		item{key: "30", label: "Sync now", args: "--sync-now", separator: true},
 		item{key: "31", label: "Open in Split Sink", args: "--open-project"},
-		item{key: "40", label: "Make this a project", args: "--add-project", separator: true},
+		item{key: "40", label: "Add a project…", args: "--add-project", separator: true},
 	)
 }
 

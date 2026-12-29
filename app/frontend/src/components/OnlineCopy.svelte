@@ -92,7 +92,7 @@
         <label class="check"><input type="radio" bind:group={isPublic} value={true} /> {t('online.public')}</label>
         <button class="primary">{t('online.create')}</button>
       {:else}
-        <label>{t('clone.address')} <input bind:value={address} placeholder={t('clone.addressExample')} required /></label>
+        <label>{t('online.address')} <input bind:value={address} placeholder={t('clone.addressExample')} required /></label>
         <p class="muted">{t('online.addressHint')}</p>
         <button class="primary" disabled={!address.trim()}>{t('online.connect')}</button>
       {/if}

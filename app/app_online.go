@@ -79,7 +79,17 @@ func (a *App) ConnectOnline(root, address string) error {
 	if err != nil {
 		return err
 	}
-	if err := repo.Connect(ctx, address); err != nil {
+	err = repo.Connect(ctx, address)
+	if errors.Is(err, gitrepo.ErrOtherContent) {
+		// A project that has nothing in it yet can become the one that is there.
+		if blank, _ := a.syncer.Blank(ctx, root); blank {
+			if err = a.syncer.TakeOver(ctx, root, address); err == nil {
+				_, err = a.addCloned(root)
+				return err
+			}
+		}
+	}
+	if err != nil {
 		return unlessCancelled(ctx, err)
 	}
 	a.syncer.Sync(root, "")

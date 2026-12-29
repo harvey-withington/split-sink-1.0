@@ -21,7 +21,7 @@ const (
 	ActionSendTo Action = "send-to"
 	// ActionSyncNow syncs the project Path belongs to.
 	ActionSyncNow Action = "sync-now"
-	// ActionAddProject makes Path a project.
+	// ActionAddProject asks how to make Path a project.
 	ActionAddProject Action = "add-project"
 	// ActionOpenProject shows the project Path belongs to.
 	ActionOpenProject Action = "open-project"

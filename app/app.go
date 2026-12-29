@@ -25,6 +25,7 @@ type RequestKind string
 const (
 	RequestSyncTo     RequestKind = "syncTo"     // ask where the folder Path goes
 	RequestProject    RequestKind = "project"    // the project at Path; Detail says what was done
+	RequestAdd        RequestKind = "add"        // add the folder Path as a project
 	RequestNotProject RequestKind = "notProject" // Path is in no project
 	RequestCopied     RequestKind = "copied"     // the project at Path is a copy
 	RequestProblem    RequestKind = "problem"    // Detail says what went wrong, in the project at Path if any
