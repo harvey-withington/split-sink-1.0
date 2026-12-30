@@ -3,8 +3,8 @@
 # running app. Windows appear briefly. Uses a throwaway data folder, so a Split
 # Sink already running is left alone.
 #
-#   npm run build; pwsh scripts/smoke-test.ps1 [-Screenshot out.png] [-Exe other.exe]
-param([string]$Screenshot, [string]$Exe = "$PSScriptRoot\..\app\build\bin\SplitSink.exe")
+#   npm run build; pwsh scripts/smoke-test.ps1 [-Screenshot out.png] [-Exe other.exe] [-Title 'Split Sink Next']
+param([string]$Screenshot, [string]$Exe = "$PSScriptRoot\..\app\build\bin\SplitSink.exe", [string]$Title = 'Split Sink')
 
 $ErrorActionPreference = 'Stop'
 $exe = (Resolve-Path $Exe).Path
@@ -103,7 +103,7 @@ $WM_CLOSE = 0x10; $WM_COMMAND = 0x111; $trayIconId = 100; $menuOpen = 9; $menuQu
 try {
     $timer = [Diagnostics.Stopwatch]::StartNew()
     $main = Start-App '--sync-to', $plain
-    Assert-That 'first launch shows the window' { $script:window = [Win]::Find($main.Id, $null, 'Split Sink'); $window -ne 0 -and [Win]::IsWindowVisible($window) }
+    Assert-That 'first launch shows the window' { $script:window = [Win]::Find($main.Id, $null, $title); $window -ne 0 -and [Win]::IsWindowVisible($window) }
     "      after $($timer.ElapsedMilliseconds) ms"
     Assert-That 'the tray icon is there' { $script:tray = [Win]::Find($main.Id, 'SystrayClass', $null); $tray -ne 0 -and [Win]::HasIcon($tray, $trayIconId) }
 
