@@ -32,6 +32,10 @@ type comparer struct {
 // serverTime is how exact the time is of a service that sets it by itself.
 const serverTime = time.Second
 
+// lessThan is for a time in whole steps, such as seconds: what is remembered is
+// the server's own time, so one whole step further is a change.
+func lessThan(step time.Duration) time.Duration { return step - time.Millisecond }
+
 func newComparer(ctx context.Context, here, there fs.Fs) comparer {
 	c := comparer{sum: hash.MD5, window: time.Millisecond}
 	if common := there.Hashes().Overlap(here.Hashes()); common.Count() > 0 {
@@ -44,10 +48,10 @@ func newComparer(ctx context.Context, here, there fs.Fs) comparer {
 		c.ready, c.slow = false, true
 	}
 	if precision := there.Precision(); precision == fs.ModTimeNotSupported {
-		c.window = serverTime
+		c.window = lessThan(serverTime)
 	} else {
 		c.keepsTime = true
-		c.window = max(c.window, precision, time.Duration(fs.GetConfig(ctx).ModifyWindow))
+		c.window = max(c.window, lessThan(precision), time.Duration(fs.GetConfig(ctx).ModifyWindow))
 	}
 	return c
 }
