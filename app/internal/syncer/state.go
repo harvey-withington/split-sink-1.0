@@ -83,13 +83,15 @@ const (
 
 // Project is a project's state.
 type Project struct {
-	Root     string    `json:"root"`
-	Name     string    `json:"name"`
-	Status   Status    `json:"status"`
-	LastSync time.Time `json:"lastSync"` // when everything last synced; zero if never
-	Folders  []Folder  `json:"folders"`
-	Problems []Problem `json:"problems"` // those of no one folder
-	Git      Git       `json:"git"`
+	Root   string `json:"root"`
+	Name   string `json:"name"`
+	Status Status `json:"status"`
+	// StartedBy is the program that asked for the last sync, or "" for the user.
+	StartedBy string    `json:"startedBy"`
+	LastSync  time.Time `json:"lastSync"` // when everything last synced; zero if never
+	Folders   []Folder  `json:"folders"`
+	Problems  []Problem `json:"problems"` // those of no one folder
+	Git       Git       `json:"git"`
 	// Conflicts are the files that changed here and in git's online copy.
 	Conflicts []conflict.File `json:"conflicts"`
 	// TooLarge are the files that were left out of git, as GitHub refuses them.

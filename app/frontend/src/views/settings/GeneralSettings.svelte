@@ -1,4 +1,5 @@
 <script lang="ts">
+  import AISettings from './AISettings.svelte'
   import SettingsFold from '../../components/SettingsFold.svelte'
   import { app, type AppState, type Feature } from '../../lib/bridge'
   import { t } from '../../lib/i18n'
@@ -35,6 +36,8 @@
     <p class="muted">{t(`settings.${feature}Hint`)}</p>
   </SettingsFold>
 {/each}
+
+<AISettings state={current} />
 
 <p class="muted">{t('settings.version', { version: current.version })}</p>
 

@@ -68,6 +68,8 @@ export interface Project {
   root: string
   name: string
   status: Status
+  /** The program that asked for the last sync, or '' for the user. */
+  startedBy: string
   lastSync: string
   folders: Folder[]
   problems: Problem[]
@@ -99,6 +101,29 @@ export interface AppState {
   paused: boolean
   features: Record<Feature, boolean>
   request: Request | null
+  /** For the user to accept or dismiss, by project root. */
+  suggestions: Record<string, Suggestion[]>
+  aiAccess: boolean
+  /** The program that AI tools start; '' if it is missing. */
+  commandLine: string
+}
+
+/** A destination for a folder, with the reason. */
+export interface Suggestion {
+  path: string
+  to: Destination
+  /** '' when there is none yet. */
+  account: string
+  why: 'tooLarge' | 'media' | 'madeAgain' | 'program'
+  images: number
+  videos: number
+  sounds: number
+  files: number
+  large: number
+  bytes: number
+  /** The program that suggested it, and why in its words. */
+  by: string
+  reason: string
 }
 
 export interface Subfolder {
@@ -206,6 +231,12 @@ export interface AppBindings {
   Separate(root: string): Promise<void>
   Sync(root: string, note: string): Promise<void>
   SyncAll(): Promise<void>
+  /** Looks for folders that could go somewhere else, and returns how many there are. */
+  Suggest(root: string): Promise<number>
+  Accept(root: string, chosen: Suggestion[]): Promise<void>
+  /** Drops the suggestions for these folders, or all of them with none. */
+  Dismiss(root: string, paths: string[]): Promise<void>
+  SetAIAccess(on: boolean): Promise<void>
   SetPaused(paused: boolean): Promise<void>
   Forget(root: string): Promise<void>
   Changes(root: string): Promise<Changes>

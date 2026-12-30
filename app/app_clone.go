@@ -90,7 +90,7 @@ func (a *App) CloneProject(address, folder string) (string, error) {
 func (a *App) addCloned(dir string) (string, error) {
 	root, err := a.AddProject(dir)
 	if err == nil {
-		a.syncer.Sync(root, "")
+		a.syncer.Sync(root, "", "")
 		return root, nil
 	}
 	if other := a.syncer.CopyOf(dir); other != "" {

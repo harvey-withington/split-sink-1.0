@@ -99,6 +99,7 @@
       <ProjectCard
         {project}
         accounts={current.accounts}
+        suggestions={current.suggestions[project.root] ?? []}
         open={folds.isOpen(pathKey(project.root))}
         reveal={target !== null && pathKey(target) === pathKey(project.root)}
         ontoggle={() => folds.toggle(pathKey(project.root), ids)}

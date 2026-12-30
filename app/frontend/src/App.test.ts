@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import App from './App.svelte'
-import type { AppBindings, AppState, Folder, FolderInfo, Project, Request, Subfolder } from './lib/bridge'
+import type { AppBindings, AppState, Folder, FolderInfo, Project, Request, Subfolder, Suggestion } from './lib/bridge'
 import { formatBytes, formatTime } from './lib/format'
 import { toasts } from './lib/ui.svelte'
 
@@ -25,6 +25,7 @@ const video: Project = {
   root,
   name: 'video',
   status: 'synced',
+  startedBy: '',
   lastSync: '0001-01-01T00:00:00Z',
   folders: [assets],
   problems: [],
@@ -44,6 +45,9 @@ const base: AppState = {
   paused: false,
   features: { explorerMenu: false, startWithWindows: false },
   request: null,
+  suggestions: {},
+  aiAccess: false,
+  commandLine: 'C:\\app\\split-sink.exe',
 }
 
 const plain: FolderInfo = {
@@ -112,6 +116,10 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     Separate: done(),
     Sync: done(),
     SyncAll: done(),
+    Suggest: vi.fn(async () => 0),
+    Accept: done(),
+    Dismiss: done(),
+    SetAIAccess: done(),
     SetPaused: done(),
     Forget: done(),
     Changes: vi.fn(async () => ({ gitMissing: false, repo: true, online: 'https://example.com/video.git', onThisPC: false, files: [] })),
@@ -581,4 +589,54 @@ test('formats sizes and times', () => {
   expect([0, 1023, 1536, 18 * 1024 ** 3].map(formatBytes)).toEqual(['0 bytes', '1,023 bytes', '1.5 kB', '18 GB'])
   expect(formatTime(video.lastSync)).toBe('')
   expect(formatTime('2026-12-28T10:00:00Z')).toContain('2026')
+})
+
+const suggestion: Suggestion = {
+  path: 'media',
+  to: 'cloud',
+  account: '',
+  why: 'media',
+  images: 212,
+  videos: 0,
+  sounds: 0,
+  files: 214,
+  large: 0,
+  bytes: 1.5 * 1024 ** 3,
+  by: '',
+  reason: '',
+}
+
+test('suggestions say why, and wait for the user', async () => {
+  const suggestions = [
+    suggestion,
+    { ...suggestion, path: 'renders', to: 'nowhere' as const, why: 'program' as const, by: 'Claude Code', reason: 'Made by the build.' },
+  ]
+  const state = { ...base, accounts: ['personal', 'work'], request: request('project', root), suggestions: { [root]: suggestions } }
+  const go = start(state)
+  const box = within(await screen.findByRole('region', { name: 'Suggested destinations' }))
+  box.getByText('212 images, 1.5 GB')
+  box.getByText('Claude Code: Made by the build.')
+  expect(go.Accept).not.toHaveBeenCalled()
+  await userEvent.selectOptions(box.getByLabelText('Account for media'), 'work')
+  await userEvent.click(box.getByRole('button', { name: 'Accept all' }))
+  expect(go.Accept).toHaveBeenCalledWith(root, [{ ...suggestions[0], account: 'work' }, suggestions[1]])
+  await userEvent.click(box.getByRole('button', { name: 'Dismiss the suggestion for renders' }))
+  expect(go.Dismiss).toHaveBeenCalledWith(root, ['renders'])
+})
+
+test('a suggestion for the cloud needs an account first', async () => {
+  start({ ...base, accounts: [], projects: [{ ...video, folders: [] }], request: request('project', root), suggestions: { [root]: [suggestion] } })
+  await screen.findByRole('button', { name: 'Google Drive: connect an account first' })
+  expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Accept the suggestion for media' }).disabled).toBe(true)
+})
+
+test('AI access is off until it is switched on, and says how to connect', async () => {
+  const go = start(base)
+  await userEvent.click(await screen.findByRole('button', { name: 'Settings' }))
+  await userEvent.click(screen.getByRole('button', { name: 'AI tools' }))
+  screen.getByText('claude mcp add --scope user split-sink -- "C:\\app\\split-sink.exe" mcp')
+  const box = screen.getByLabelText<HTMLInputElement>(/Let AI tools/)
+  expect(box.checked).toBe(false)
+  await userEvent.click(box)
+  expect(go.SetAIAccess).toHaveBeenCalledWith(true)
 })

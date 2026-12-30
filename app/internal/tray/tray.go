@@ -8,6 +8,8 @@ import (
 	"sync"
 
 	"github.com/energye/systray"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 )
 
 // State is what the icon shows.
@@ -26,7 +28,6 @@ const (
 	textSyncAll    = "Sync all now"
 	textPause      = "Pause"
 	textResume     = "Resume"
-	textOpen       = "Open Split Sink"
 	textQuit       = "Quit"
 )
 
@@ -34,9 +35,9 @@ const (
 const recentCount = 5
 
 var tooltips = map[State]string{
-	Idle:      "Split Sink",
-	Syncing:   "Split Sink: syncing",
-	Attention: "Split Sink: needs attention",
+	Idle:      instance.Title(),
+	Syncing:   instance.Title() + ": syncing",
+	Attention: instance.Title() + ": needs attention",
 }
 
 // Actions is what the menu can do.
@@ -163,7 +164,7 @@ func (t *Tray) build(actions Actions) {
 	t.syncAll.Click(func() { go actions.SyncAll() })
 	t.pause = systray.AddMenuItem(textPause, "")
 	t.pause.Click(func() { go actions.TogglePause() })
-	systray.AddMenuItem(textOpen, "").Click(func() { go actions.Open() })
+	systray.AddMenuItem("Open "+instance.Title(), "").Click(func() { go actions.Open() })
 	systray.AddMenuItem(textQuit, "").Click(func() { go actions.Quit() })
 	t.showRecent(nil)
 }

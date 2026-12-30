@@ -10,6 +10,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
 )
 
@@ -67,7 +68,7 @@ func (a *App) Disconnect(nickname string) error {
 // refreshMenu brings the accounts in Explorer's menu up to date. A trial run
 // with settings of its own leaves the real menu alone.
 func (a *App) refreshMenu() {
-	if os.Getenv(dataDirVariable) != "" || !a.shell.On(shell.ExplorerMenu) {
+	if os.Getenv(instance.DataDirVariable) != "" || !a.shell.On(shell.ExplorerMenu) {
 		return
 	}
 	if err := a.shell.SetExplorerMenu(true, a.cloud.Accounts()); err != nil {

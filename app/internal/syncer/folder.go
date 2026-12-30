@@ -17,7 +17,7 @@ import (
 // syncFolder brings a cloud folder and its Drive folder in line. unnamed says
 // why it has no place in Drive, if it hasn't.
 func (s *Syncer) syncFolder(ctx context.Context, p *project.Project, r project.Route, unnamed error) {
-	root := s.listed(p.Root)
+	root := s.Listed(p.Root)
 	set := func(change func(*Folder)) { s.updateFolder(root, r.Path, change) }
 	fail := func(problem *Problem) {
 		set(func(f *Folder) { f.Status, f.Problem = Failed, problem })

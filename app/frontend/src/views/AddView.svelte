@@ -53,6 +53,7 @@
     let root = ''
     await attempt(async () => {
       root = cloning ? await app().CloneProject(address.trim(), folder) : await app().AddProject(folder)
+      if (!cloning) await app().Suggest(root)
     })
     adding = false
     if (root) ondone(root) // or it was cancelled

@@ -20,6 +20,7 @@ const (
 // asked is what the user wants of a project's next sync.
 type asked struct {
 	note    string   // for the version
+	by      string   // the program that asked for it, or "" for the user
 	untrack []string // folders to take out of git
 	// choices settle conflicts, by folder ("" is git) and then by path from
 	// that folder. They are kept until their conflict is gone.
@@ -32,7 +33,7 @@ func (a asked) clone() asked {
 	for folder, of := range a.choices {
 		choices[folder] = maps.Clone(of)
 	}
-	return asked{note: a.note, untrack: slices.Clone(a.untrack), choices: choices, answers: maps.Clone(a.answers)}
+	return asked{note: a.note, by: a.by, untrack: slices.Clone(a.untrack), choices: choices, answers: maps.Clone(a.answers)}
 }
 
 func (s *Syncer) askedOf(root string) asked {
@@ -55,20 +56,23 @@ func (s *Syncer) ask(root string, change func(*asked)) {
 }
 
 // Sync queues a project that Add has accepted. note goes on its version, and
-// may be "". One that is already waiting isn't queued twice; one that is
+// may be "". by names the program that asks, and is "" for the user. One that is already waiting isn't queued twice; one that is
 // running syncs again afterwards.
-func (s *Syncer) Sync(root, note string) {
-	root = s.listed(root)
-	if note != "" {
-		s.ask(root, func(a *asked) { a.note = note })
-	}
+func (s *Syncer) Sync(root, note, by string) {
+	root = s.Listed(root)
+	s.ask(root, func(a *asked) {
+		a.by = by
+		if note != "" {
+			a.note = note
+		}
+	})
 	s.enqueue(root)
 }
 
 // StopTracking queues a sync that also takes a folder that is kept on this PC
 // only out of git. Those that go to the cloud leave git by themselves.
 func (s *Syncer) StopTracking(root, folder string) {
-	root = s.listed(root)
+	root = s.Listed(root)
 	s.ask(root, func(a *asked) {
 		if !slices.Contains(a.untrack, folder) {
 			a.untrack = append(a.untrack, folder)
@@ -79,7 +83,7 @@ func (s *Syncer) StopTracking(root, folder string) {
 
 // Choose settles conflicts in a folder, or in git with "", and syncs.
 func (s *Syncer) Choose(root, folder string, paths []string, choice conflict.Choice) {
-	root = s.listed(root)
+	root = s.Listed(root)
 	s.ask(root, func(a *asked) {
 		if a.choices[folder] == nil {
 			a.choices[folder] = map[string]conflict.Choice{}
@@ -104,7 +108,7 @@ func (s *Syncer) Choose(root, folder string, paths []string, choice conflict.Cho
 
 // Settle says what to do about a folder whose files are gone, and syncs.
 func (s *Syncer) Settle(root, folder string, answer Answer) {
-	root = s.listed(root)
+	root = s.Listed(root)
 	s.ask(root, func(a *asked) { a.answers[folder] = answer })
 	s.enqueue(root)
 }

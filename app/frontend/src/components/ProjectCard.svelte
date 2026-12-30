@@ -1,11 +1,11 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-  import { app, type Project } from '../lib/bridge'
+  import { app, type Project, type Suggestion } from '../lib/bridge'
   import { onScreen } from '../lib/attachments'
   import { formatTime } from '../lib/format'
   import { t, tn } from '../lib/i18n'
-  import { attempt, confirmAction } from '../lib/ui.svelte'
+  import { attempt, confirmAction, showToast } from '../lib/ui.svelte'
   import Conflicts from './Conflicts.svelte'
   import FileList from './FileList.svelte'
   import FolderTree from './FolderTree.svelte'
@@ -13,6 +13,7 @@
   import PathActions from './PathActions.svelte'
   import ProblemText from './ProblemText.svelte'
   import ProjectGone from './ProjectGone.svelte'
+  import Suggestions from './Suggestions.svelte'
   import StatusMark from './StatusMark.svelte'
 
   // One project: a line that sums it up, and all of it once it is open. The
@@ -21,6 +22,7 @@
   interface Props {
     project: Project
     accounts: string[]
+    suggestions: Suggestion[]
     open: boolean
     /** Bring it into view. */
     reveal: boolean
@@ -28,7 +30,7 @@
     onsettings: (tab: 'accounts' | 'git') => void
   }
 
-  let { project, accounts, open, reveal, ontoggle, onsettings }: Props = $props()
+  let { project, accounts, suggestions, open, reveal, ontoggle, onsettings }: Props = $props()
 
   const uid = $props.id()
   let card = $state<HTMLElement | null>(null)
@@ -69,6 +71,11 @@
   async function sync(): Promise<void> {
     if (await attempt(() => app().Sync(project.root, note.trim()))) note = ''
   }
+
+  const suggest = () =>
+    attempt(async () => {
+      if ((await app().Suggest(project.root)) === 0) showToast(t('suggest.none'))
+    })
 
   async function forget(): Promise<void> {
     const yes = await confirmAction({
@@ -126,12 +133,21 @@
         </div>
       {/if}
 
+      {#if project.startedBy}
+        <p class="muted">{t(busy ? 'project.startedByNow' : 'project.startedBy', { name: project.startedBy })}</p>
+      {/if}
+
+      {#if suggestions.length > 0}
+        <Suggestions root={project.root} {suggestions} {accounts} onconnect={() => onsettings('accounts')} />
+      {/if}
+
       <div>
         <FolderTree {project} {accounts} {active} />
         <p class="muted">{t('project.foldersHint')}</p>
         {#if accounts.length === 0 && unconnected.length === 0}
           <button onclick={() => onsettings('accounts')}>{t('account.connect')}</button>
         {/if}
+        {#if suggestions.length === 0}<button onclick={suggest}>{t('suggest.look')}</button>{/if}
       </div>
 
       <GitChanges {project} {active} bind:note onsync={sync} />

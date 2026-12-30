@@ -28,6 +28,14 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
   never loses a file: what it replaces or deletes is kept, a deletion needs the
   memory as proof, and a doubt is a question to the user. The whole policy is
   `decide` in `cloud/plan.go`; test any change to it there.
+- Other programs ask the running app over one named pipe
+  (`docs/decisions/0004-control-channel.md`). `methods` in `app/app_control.go` is
+  what they can ask. What only the user may decide has `decides: true`, and
+  `app_control_test.go` lists what an AI may do. `cmd/split-sink`, the command line
+  and MCP server, never syncs by itself and never imports rclone.
+- `instance` has the app's name, keys and settings folder. The branch `next` builds
+  Split Sink Next, which shares none of them with the everyday app: never write
+  `SplitSink` anywhere else.
 - `NewApp` and everything before `wails.Run` also run in a second launch, before
   it hands over to the running app, so they must not act or log.
 - The app is Windows only, so files need no build tags.

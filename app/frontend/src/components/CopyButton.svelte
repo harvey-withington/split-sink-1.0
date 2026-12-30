@@ -8,7 +8,7 @@
   interface Props {
     text: string
     /** What the text is; picks the button's words. */
-    kind: 'path' | 'address'
+    kind: 'path' | 'address' | 'command'
     tabbable?: boolean
   }
 

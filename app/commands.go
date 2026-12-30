@@ -10,6 +10,7 @@ import (
 	"golang.org/x/sys/windows"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
 )
 
@@ -32,7 +33,7 @@ func isCommand(args []string) bool {
 
 func runCommand(args []string, dir string, accounts *cloud.Cloud) error {
 	if args[0] == quitCommand {
-		return quitRunning(instanceID(dir), quitPatience)
+		return quitRunning(instance.ID(dir), quitPatience)
 	}
 	on, err := parseFeatures(args[1:])
 	if err != nil {

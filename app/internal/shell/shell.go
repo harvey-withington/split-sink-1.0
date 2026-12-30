@@ -9,6 +9,8 @@ import (
 	"strings"
 
 	"golang.org/x/sys/windows/registry"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 )
 
 // Feature is something the user can turn on and off.
@@ -25,9 +27,12 @@ const (
 // Features are all of them.
 var Features = []Feature{ExplorerMenu, StartWithWindows}
 
+var (
+	runValue = instance.Key()
+	menuKey  = instance.Key()
+)
+
 const (
-	runValue = "SplitSink"
-	menuKey  = "SplitSink"
 	// separatorBefore is ECF_SEPARATORBEFORE.
 	separatorBefore = 0x20
 	// maxAccounts keeps the menu within the 16 items Explorer shows.
@@ -35,7 +40,7 @@ const (
 )
 
 // legacyKeys are the menu entries of the first builds.
-var legacyKeys = []string{"SplitSink.SyncTo", "SplitSink.SyncNow"}
+var legacyKeys = []string{instance.Key() + ".SyncTo", instance.Key() + ".SyncNow"}
 
 // places are where the menu appears, and how Explorer passes the folder.
 var places = []struct{ path, folder string }{
@@ -62,7 +67,7 @@ func items(accounts []string) []item {
 		item{key: "20", label: "Nowhere, this PC only", args: "--send-to nowhere"},
 		item{key: "21", label: "Default (git)", args: "--send-to git"},
 		item{key: "30", label: "Sync now", args: "--sync-now", separator: true},
-		item{key: "31", label: "Open in Split Sink", args: "--open-project"},
+		item{key: "31", label: "Open in " + instance.Title(), args: "--open-project"},
 		item{key: "40", label: "Add a project…", args: "--add-project", separator: true},
 	)
 }
@@ -120,7 +125,7 @@ func (s *Shell) SetExplorerMenu(on bool, accounts []string) error {
 		}
 		menu := s.key(place.path + menuKey)
 		errs = append(errs,
-			setValue(menu, "MUIVerb", "Split Sink"),
+			setValue(menu, "MUIVerb", instance.Title()),
 			setValue(menu, "Icon", `"`+s.exe+`",0`),
 			setValue(menu, "SubCommands", ""), // empty: the items are in the keys below
 		)

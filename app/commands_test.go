@@ -3,7 +3,6 @@ package main
 import (
 	"fmt"
 	"os"
-	"path/filepath"
 	"reflect"
 	"testing"
 	"time"
@@ -47,19 +46,5 @@ func TestQuitRunning(t *testing.T) {
 	case <-asked:
 	case <-time.After(5 * time.Second):
 		t.Error("the app wasn't told")
-	}
-}
-
-func TestDefaultDataDir(t *testing.T) {
-	exeDir := t.TempDir()
-	t.Setenv("APPDATA", `C:\Users\someone\AppData\Roaming`)
-	if got, err := defaultDataDir(exeDir); err != nil || got != `C:\Users\someone\AppData\Roaming\SplitSink` {
-		t.Errorf("installed: %s %v", got, err)
-	}
-	if err := os.WriteFile(filepath.Join(exeDir, portableMarker), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got, err := defaultDataDir(exeDir); err != nil || got != filepath.Join(exeDir, "data") {
-		t.Errorf("portable: %s %v", got, err)
 	}
 }

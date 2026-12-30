@@ -12,7 +12,8 @@ import (
 // may bring news about the folders, then those in the cloud. Trouble with one
 // doesn't stop the others.
 func (s *Syncer) sync(ctx context.Context, root string) {
-	s.update(root, func(state *Project) { *state = starting(*state) })
+	by := s.askedOf(root).by
+	s.update(root, func(state *Project) { *state = starting(*state, by) })
 	fail := func(err error) {
 		if err != nil && ctx.Err() == nil {
 			problem := *s.problemAt(root, err)
@@ -54,7 +55,7 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 // starting is what to show until the project has been read and git and Drive
 // have answered, which takes seconds: the same folders, with the first of them
 // looking for changes.
-func starting(state Project) Project {
+func starting(state Project, by string) Project {
 	first := true
 	for i, f := range state.Folders {
 		next := newFolder(f.Path, f.To, f.Account)
@@ -67,12 +68,12 @@ func starting(state Project) Project {
 		}
 		state.Folders[i] = next
 	}
-	return Project{Folders: state.Folders, Git: state.Git}
+	return Project{Folders: state.Folders, Git: state.Git, StartedBy: by}
 }
 
 // showStarted lists the folders p has now.
 func (s *Syncer) showStarted(p *project.Project) {
-	s.update(s.listed(p.Root), func(state *Project) {
+	s.update(s.Listed(p.Root), func(state *Project) {
 		before := state.Folders
 		state.Folders = foldersOf(p, Synced)
 		for i, f := range state.Folders {
@@ -98,6 +99,9 @@ func settle(state *Project, status Status) {
 func (s *Syncer) prepare(ctx context.Context, root string) (p *project.Project, named bool, unnamed, err error) {
 	s.choosing.Lock()
 	defer s.choosing.Unlock()
+	if err := s.free(root); err != nil {
+		return nil, false, nil, err
+	}
 	for {
 		p, err := project.Load(root)
 		if err != nil {

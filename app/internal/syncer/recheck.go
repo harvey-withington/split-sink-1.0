@@ -71,7 +71,7 @@ func (s *Syncer) movedTo(root string) string {
 // Recheck notices that the project at root was moved or decoupled, or is back,
 // without a sync.
 func (s *Syncer) Recheck(root string) {
-	root = s.listed(root)
+	root = s.Listed(root)
 	s.mu.Lock()
 	skip := indexOf(s.known, root) < 0 || s.running == root || slices.Contains(s.queue, root)
 	s.mu.Unlock()
@@ -96,7 +96,7 @@ func (s *Syncer) Recheck(root string) {
 // remembered of earlier syncs is gone, so the next one deletes nothing and asks
 // about files that differ.
 func (s *Syncer) Repair(root string) error {
-	root = s.listed(root)
+	root = s.Listed(root)
 	s.mu.Lock()
 	text := ""
 	if i := indexOf(s.known, root); i >= 0 {

@@ -4,6 +4,10 @@
 //
 //   main            split-sink-setup-2026-12-29-001.exe
 //   feat/packages   split-sink-feat-packages-2026-12-29-001.exe
+//   next            split-sink-next-2026-12-29-001.exe
+//
+// The branch next builds Split Sink Next, which installs beside the everyday app
+// and shares nothing with it.
 //
 //   npm run publish-build -- [--skip-tests] [--keep 6]
 //
@@ -68,7 +72,7 @@ const version = `${product}+${branch || 'dev'}.${build}`
 execFileSync(
   'pwsh',
   ['-NoProfile', '-File', join(repo, 'scripts', 'release.ps1'), ...(options['skip-tests'] ? ['-SkipTests'] : [])],
-  { cwd: repo, stdio: 'inherit', env: { ...process.env, RELEASE_VERSION: version, GOOGLE_CLIENT: client } },
+  { cwd: repo, stdio: 'inherit', env: { ...process.env, RELEASE_VERSION: version, GOOGLE_CLIENT: client, SPLITSINK_CHANNEL: branch === 'next' ? 'next' : 'main' } },
 )
 
 const dist = join(repo, 'dist')

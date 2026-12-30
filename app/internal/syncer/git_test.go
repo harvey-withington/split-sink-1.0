@@ -74,7 +74,7 @@ func TestSyncIsAllItTakes(t *testing.T) {
 	}
 
 	write(t, filepath.Join(there, "log.txt"), "first\nSo did I\n")
-	two.Sync(there, "What I did")
+	two.Sync(there, "What I did", "")
 	two.wait(t, there, settled)
 	if got := git(t, online, "log", "-1", "--format=%s"); got != "What I did" {
 		t.Errorf("the note: %q", got)

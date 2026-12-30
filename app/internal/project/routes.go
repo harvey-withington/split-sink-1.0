@@ -95,7 +95,7 @@ func checkPath(p string) error {
 		return fmt.Errorf("%q isn't a folder inside the project", p)
 	}
 	for _, own := range []string{".git", folderName} {
-		if overlaps(p, own) {
+		if Overlaps(p, own) {
 			return fmt.Errorf("%s can't be routed", own)
 		}
 	}
@@ -105,12 +105,12 @@ func checkPath(p string) error {
 func validRemote(p string) bool {
 	return !strings.ContainsAny(p, "\\\r\n\x00") && path.Clean(p) == p && !path.IsAbs(p) &&
 		p != "." && p != ".." && !strings.HasPrefix(p, "../") &&
-		!overlaps(p, RemoteRoot+"/"+PreviousFolder)
+		!Overlaps(p, RemoteRoot+"/"+PreviousFolder)
 }
 
-// overlaps reports whether a and b are the same folder or one is inside the
+// Overlaps reports whether a and b are the same folder or one is inside the
 // other. Windows and git for Windows ignore case, so this does too.
-func overlaps(a, b string) bool {
+func Overlaps(a, b string) bool {
 	a, b = strings.ToLower(a)+"/", strings.ToLower(b)+"/"
 	return strings.HasPrefix(a, b) || strings.HasPrefix(b, a)
 }
@@ -121,10 +121,10 @@ func checkRoutes(routes []Route) error {
 			return err
 		}
 		for _, other := range routes[:i] {
-			if overlaps(r.Path, other.Path) {
+			if Overlaps(r.Path, other.Path) {
 				return fmt.Errorf("%s and %s overlap, so they can't have separate destinations", other.Path, r.Path)
 			}
-			if r.RemotePath != "" && other.RemotePath != "" && r.Account == other.Account && overlaps(r.RemotePath, other.RemotePath) {
+			if r.RemotePath != "" && other.RemotePath != "" && r.Account == other.Account && Overlaps(r.RemotePath, other.RemotePath) {
 				return fmt.Errorf("%s and %s would be mixed together in Drive", other.Path, r.Path)
 			}
 		}

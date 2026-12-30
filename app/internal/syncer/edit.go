@@ -11,6 +11,9 @@ import (
 
 // Add makes the project at root one that this PC knows.
 func (s *Syncer) Add(root string) error {
+	if err := s.free(root); err != nil {
+		return err
+	}
 	p, err := project.Load(root)
 	if err != nil {
 		return err
@@ -27,6 +30,9 @@ func (s *Syncer) Add(root string) error {
 func (s *Syncer) Edit(ctx context.Context, root string, change func(*project.Project) error) error {
 	s.files.Lock()
 	defer s.files.Unlock()
+	if err := s.free(root); err != nil {
+		return err
+	}
 	p, err := project.Load(root)
 	if errors.Is(err, project.ErrNotProject) && !s.Knows(root) { // or it is for the user to repair
 		p, err = project.New(root), nil
@@ -103,7 +109,7 @@ func (s *Syncer) readAll() {
 // showFolders lists p's folders, keeping what is known of those that haven't
 // changed.
 func (s *Syncer) showFolders(p *project.Project) {
-	s.update(s.listed(p.Root), func(state *Project) {
+	s.update(s.Listed(p.Root), func(state *Project) {
 		folders := foldersOf(p, Idle)
 		for i, f := range folders {
 			old := slices.IndexFunc(state.Folders, func(o Folder) bool {
@@ -120,8 +126,8 @@ func (s *Syncer) showFolders(p *project.Project) {
 	})
 }
 
-// listed is the one spelling of root that is used as a key.
-func (s *Syncer) listed(root string) string {
+// Listed is the one spelling of root that is used as a key.
+func (s *Syncer) Listed(root string) string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if i := indexOf(s.known, root); i >= 0 {

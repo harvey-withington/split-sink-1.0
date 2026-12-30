@@ -34,6 +34,10 @@ type Syncer struct {
 	// Finished, if set before Run, hears of every sync that got to its end.
 	Finished func(Project)
 
+	// Elsewhere, if set, lists the project folders that another app syncs. This
+	// one leaves those alone.
+	Elsewhere func() ([]string, error)
+
 	wake chan struct{}
 
 	// files is held to change a project file, .gitignore or git's index, so
@@ -160,7 +164,7 @@ func (s *Syncer) SyncAll() {
 	projects := slices.Clone(s.known)
 	s.mu.Unlock()
 	for _, k := range projects {
-		s.enqueue(k.Root)
+		s.Sync(k.Root, "", "")
 	}
 }
 

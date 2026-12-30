@@ -10,8 +10,12 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/control"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/launch"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/settings"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/suggest"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/syncer"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/tray"
 )
@@ -51,6 +55,11 @@ type State struct {
 	Paused           bool                   `json:"paused"`
 	Features         map[shell.Feature]bool `json:"features"`
 	Request          *Request               `json:"request"`
+	// Suggestions are for the user to accept or dismiss, by project root.
+	Suggestions map[string][]suggest.Suggestion `json:"suggestions"`
+	AIAccess    bool                            `json:"aiAccess"`
+	// CommandLine is the program that AI tools start; "" if it is missing.
+	CommandLine string `json:"commandLine"`
 }
 
 // App is bound to the frontend: each exported method is callable from it.
@@ -60,7 +69,12 @@ type App struct {
 	shell  *shell.Shell
 	dir    string
 	first  launch.Intent
+	quiet  bool // a test, with no window or tray
 	tray   *tray.Tray
+
+	settings    *settings.Settings
+	control     *control.Server
+	suggestions suggestions
 
 	// ctx is Wails' and is set once, in startup. Work runs under work, which
 	// ends when the app quits.
@@ -73,6 +87,7 @@ type App struct {
 	mu           sync.Mutex
 	request      *Request
 	announce     map[string]bool // roots whose next result is a notification
+	listeners    map[chan struct{}]bool
 	cancelSignIn context.CancelFunc
 	cancelClone  context.CancelFunc
 	cancelOnline context.CancelFunc
@@ -81,9 +96,13 @@ type App struct {
 // NewApp makes the app for a first launch. It must have no effects: a second
 // launch gets this far too, before Wails hands it to the running app.
 func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) (*App, error) {
-	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{}), announce: map[string]bool{}}
+	a := &App{cloud: accounts, dir: dir, first: first, started: make(chan struct{}), synced: make(chan struct{}), announce: map[string]bool{}, listeners: map[chan struct{}]bool{}}
+	a.control = control.NewServer(controller{a})
 	a.work, a.stop = context.WithCancel(context.Background())
 	var err error
+	if a.settings, err = settings.Open(dir); err != nil {
+		return nil, err
+	}
 	if a.shell, err = shell.Open(); err != nil {
 		return nil, err
 	}
@@ -91,6 +110,15 @@ func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) (*App, error
 		return nil, err
 	}
 	a.syncer.Finished = a.finished
+	if !instance.IsEveryday() {
+		a.syncer.Elsewhere = func() ([]string, error) {
+			dir, err := instance.EverydayDataDir()
+			if err != nil {
+				return nil, err
+			}
+			return syncer.Listed(dir)
+		}
+	}
 	return a, nil
 }
 
@@ -103,10 +131,11 @@ func (a *App) startup(ctx context.Context) {
 		TogglePause: func() { a.syncer.SetPaused(!a.syncer.Paused()) },
 		Quit:        func() { runtime.Quit(ctx) },
 	})
-	if err := onQuitCommand(instanceID(a.dir), func() { runtime.Quit(ctx) }); err != nil {
+	if err := onQuitCommand(instance.ID(a.dir), func() { runtime.Quit(ctx) }); err != nil {
 		slog.Error("quit command", "error", err)
 	}
 	close(a.started)
+	go a.serve()
 	a.refreshMenu()
 	go func() {
 		a.syncer.Run(a.work)
@@ -157,9 +186,20 @@ func (a *App) changed() {
 	if a.work.Err() != nil {
 		return
 	}
-	state := a.State()
-	a.tray.Show(trayView(state))
-	runtime.EventsEmit(a.ctx, stateEvent, state)
+	if !a.quiet {
+		state := a.State()
+		a.tray.Show(trayView(state))
+		runtime.EventsEmit(a.ctx, stateEvent, state)
+	}
+	a.control.Changed()
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	for wake := range a.listeners {
+		select {
+		case wake <- struct{}{}:
+		default:
+		}
+	}
 }
 
 func trayView(state State) tray.View {
@@ -190,7 +230,10 @@ func (a *App) State() State {
 		Projects:         a.syncer.Projects(),
 		Paused:           a.syncer.Paused(),
 		Features:         map[shell.Feature]bool{},
+		AIAccess:         a.settings.Get().AIAccess,
+		CommandLine:      commandLine(),
 	}
+	state.Suggestions = a.suggestions.open(state.Projects)
 	if err != nil && !errors.Is(err, cloud.ErrNoGoogleClient) {
 		state.GoogleProblem = err.Error()
 	}

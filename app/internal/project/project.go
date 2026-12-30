@@ -332,7 +332,7 @@ func (p *Project) Private() string { return filepath.Join(p.Root, folderName, "l
 
 func usesRemote(routes []Route, account, remotePath string) bool {
 	return slices.ContainsFunc(routes, func(r Route) bool {
-		return r.To == Cloud && r.Account == account && r.RemotePath != "" && overlaps(r.RemotePath, remotePath)
+		return r.To == Cloud && r.Account == account && r.RemotePath != "" && Overlaps(r.RemotePath, remotePath)
 	})
 }
 

@@ -13,15 +13,25 @@ Unicode true
 ####
 
 !define REQUEST_EXECUTION_LEVEL "user"
-!define UNINST_KEY_NAME "SplitSink"
-!define PRODUCT_EXECUTABLE "SplitSink.exe"
+# A test build is an app of its own, beside the everyday one. The names are those
+# of app/internal/instance, and release.ps1 always sets the variable.
+!if "$%SPLITSINK_CHANNEL%" == "next"
+    !define APP_KEY "SplitSinkNext"
+    !define INFO_PRODUCTNAME "Split Sink Next"
+!else
+    !define APP_KEY "SplitSink"
+    !define INFO_PRODUCTNAME "Split Sink"
+!endif
+!define UNINST_KEY_NAME "${APP_KEY}"
+!define PRODUCT_EXECUTABLE "${APP_KEY}.exe"
+!define COMMAND_LINE "split-sink.exe"
 
 !include "wails_tools.nsh"
 !include "MUI2.nsh"
 !include "LogicLib.nsh"
 !include "Sections.nsh"
 
-!define NEW_EXECUTABLE "SplitSink.new.exe"
+!define NEW_EXECUTABLE "${APP_KEY}.new.exe"
 !define LICENCES "THIRD-PARTY-LICENSES.txt"
 
 VIProductVersion "${INFO_PRODUCTVERSION}.0"
@@ -46,7 +56,7 @@ ShowInstDetails show
 !define MUI_ABORTWARNING
 !define MUI_COMPONENTSPAGE_SMALLDESC
 !define MUI_FINISHPAGE_RUN "$INSTDIR\${PRODUCT_EXECUTABLE}"
-!define MUI_FINISHPAGE_RUN_TEXT "Open Split Sink"
+!define MUI_FINISHPAGE_RUN_TEXT "Open ${INFO_PRODUCTNAME}"
 !define MUI_UNCONFIRMPAGE_TEXT_TOP "This removes the app and its Explorer menu. Your projects, your files in Google Drive and the app's settings stay as they are."
 
 !insertmacro MUI_PAGE_WELCOME
@@ -109,6 +119,11 @@ Section "Split Sink" SecCore
     Rename "$INSTDIR\${NEW_EXECUTABLE}" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     File "/oname=LICENSE.txt" "..\..\..\..\LICENSE"
     File "..\..\bin\${LICENCES}"
+    # An AI tool may be using it. Windows lets it be renamed even then.
+    Delete "$INSTDIR\${COMMAND_LINE}.old"
+    Rename "$INSTDIR\${COMMAND_LINE}" "$INSTDIR\${COMMAND_LINE}.old"
+    File "..\..\bin\${COMMAND_LINE}"
+    Delete "$INSTDIR\${COMMAND_LINE}.old"
 
     CreateShortcut "$SMPROGRAMS\${INFO_PRODUCTNAME}.lnk" "$INSTDIR\${PRODUCT_EXECUTABLE}"
 
@@ -158,11 +173,11 @@ Function .onInit
     !insertmacro wails.checkArchitecture
     ReadRegStr $0 HKCU "${UNINST_KEY}" "InstallLocation"
     ${If} $0 != ""
-        ReadRegStr $0 HKCU "Software\Classes\Directory\shell\SplitSink" "MUIVerb"
+        ReadRegStr $0 HKCU "Software\Classes\Directory\shell\${APP_KEY}" "MUIVerb"
         ${If} $0 == ""
             !insertmacro UnselectSection ${SecMenu}
         ${EndIf}
-        ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "SplitSink"
+        ReadRegStr $0 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_KEY}"
         ${If} $0 != ""
             !insertmacro SelectSection ${SecStart}
         ${EndIf}
@@ -186,6 +201,8 @@ Section "uninstall"
 
     # Only what the installer put there: the user may have chosen a folder with
     # other things in it.
+    Delete /REBOOTOK "$INSTDIR\${COMMAND_LINE}"
+    Delete /REBOOTOK "$INSTDIR\${COMMAND_LINE}.old"
     Delete "$INSTDIR\LICENSE.txt"
     Delete "$INSTDIR\${LICENCES}"
     Delete "$INSTDIR\uninstall.exe"

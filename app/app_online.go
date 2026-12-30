@@ -63,7 +63,7 @@ func (a *App) CreateOnGitHub(root, name string, private bool) error {
 	if err := repo.Connect(ctx, address); err != nil {
 		return fmt.Errorf("%s was created, but couldn't be connected; try again with that address: %w", address, err)
 	}
-	a.syncer.Sync(root, "")
+	a.syncer.Sync(root, "", "")
 	return nil
 }
 
@@ -92,7 +92,7 @@ func (a *App) ConnectOnline(root, address string) error {
 	if err != nil {
 		return unlessCancelled(ctx, err)
 	}
-	a.syncer.Sync(root, "")
+	a.syncer.Sync(root, "", "")
 	return nil
 }
 

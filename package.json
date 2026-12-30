@@ -14,7 +14,7 @@
   "//": "The root scripts are the one command surface: VS Code tasks, CI and Claude all call these.",
   "scripts": {
     "dev": "cd app && wails dev",
-    "build": "cd app && wails build -m",
+    "build": "cd app && go build -o build/bin/split-sink.exe ./cmd/split-sink && wails build -m",
     "check": "npm --workspace app/frontend run check && cd app && go vet ./...",
     "test": "npm --workspace app/frontend run test:run && cd app && go test ./...",
     "release": "pwsh -NoProfile -File scripts/release.ps1",

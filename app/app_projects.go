@@ -278,7 +278,7 @@ func (a *App) Route(c Choice) error {
 	if c.StopTracking && c.To == project.Nowhere {
 		a.syncer.StopTracking(c.Root, c.Path)
 	} else if c.Sync {
-		a.syncer.Sync(c.Root, "")
+		a.syncer.Sync(c.Root, "", "")
 	}
 	return nil
 }
@@ -312,7 +312,7 @@ func (a *App) Separate(root string) error {
 }
 
 // Sync queues the project at root. note says what changed, or is "".
-func (a *App) Sync(root, note string) { a.syncer.Sync(root, note) }
+func (a *App) Sync(root, note string) { a.syncer.Sync(root, note, "") }
 
 // SyncAll queues every project.
 func (a *App) SyncAll() { a.syncer.SyncAll() }

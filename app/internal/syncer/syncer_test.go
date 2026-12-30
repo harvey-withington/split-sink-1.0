@@ -160,7 +160,7 @@ func settled(p Project) bool {
 
 func (s *Syncer) syncNow(t *testing.T, root string) Project {
 	t.Helper()
-	s.Sync(root, "")
+	s.Sync(root, "", "")
 	return s.wait(t, root, settled)
 }
 
@@ -380,11 +380,11 @@ func TestQueueAndPause(t *testing.T) {
 			t.Fatalf("%q didn't start", want)
 		}
 	}
-	s.Sync(one, "")
+	s.Sync(one, "", "")
 	next("one")
-	s.Sync(two, "")
-	s.Sync(two, "")
-	s.Sync(one, "") // while it runs: once more, afterwards
+	s.Sync(two, "", "")
+	s.Sync(two, "", "")
+	s.Sync(one, "", "") // while it runs: once more, afterwards
 
 	s.SetPaused(true)
 	got := s.wait(t, one, func(p Project) bool { return p.Status == Queued })
@@ -432,7 +432,7 @@ func TestFoldersStayListedWhileSyncStarts(t *testing.T) {
 	if err := s.Edit(t.Context(), root, func(p *project.Project) error { return p.SetRoute("cache", project.Nowhere, "") }); err != nil {
 		t.Fatal(err)
 	}
-	s.Sync(root, "")
+	s.Sync(root, "", "")
 	<-asked
 	during := s.Projects()[0]
 	close(answer)
@@ -487,5 +487,30 @@ func TestEditDuringSync(t *testing.T) {
 	want := map[string]bool{"personal:Split Sink/video/assets": true, "work:Split Sink/video/audio": true}
 	if !reflect.DeepEqual(f.folders, want) {
 		t.Errorf("folders %v", f.folders)
+	}
+}
+
+func TestLeavesTheOtherAppsFoldersAlone(t *testing.T) {
+	dir := t.TempDir()
+	root := filepath.Join(dir, "project")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	s, err := Open(dir, nil, func() {})
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.Elsewhere = func() ([]string, error) { return []string{strings.ToUpper(root)}, nil }
+	if err := s.Edit(t.Context(), root, func(*project.Project) error { return nil }); !errors.Is(err, errElsewhere) {
+		t.Errorf("Edit: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, ".split-sink")); !errors.Is(err, os.ErrNotExist) {
+		t.Error("it wrote to the folder")
+	}
+	if err := s.Add(root); !errors.Is(err, errElsewhere) {
+		t.Errorf("Add: %v", err)
+	}
+	if _, _, _, err := s.prepare(t.Context(), root); !errors.Is(err, errElsewhere) {
+		t.Errorf("a sync: %v", err)
 	}
 }

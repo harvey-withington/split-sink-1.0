@@ -10,6 +10,9 @@
 #
 # GOOGLE_CLIENT is the Google client to build in, as the JSON the Google Cloud
 # console offers. A release has to have one. Without it, users need their own.
+#
+# SPLITSINK_CHANNEL=next builds Split Sink Next, an app of its own to test beside
+# the everyday one.
 param([switch]$SkipTests)
 
 $ErrorActionPreference = 'Stop'
@@ -22,6 +25,13 @@ $licences = "$bin\THIRD-PARTY-LICENSES.txt"
 # Not SplitSink.exe, which may be running.
 $exe = "$bin\SplitSink-release.exe"
 $setup = "$bin\SplitSink-setup.exe"
+$commandLine = "$bin\split-sink.exe"
+
+$channel = $env:SPLITSINK_CHANNEL
+if ($channel -and $channel -notin 'main', 'next') { throw "SPLITSINK_CHANNEL is $channel, not main or next." }
+$key = $channel -eq 'next' ? 'SplitSinkNext' : 'SplitSink'
+$env:SPLITSINK_CHANNEL = $channel ? $channel : 'main' # the installer needs it to be there
+$flags = "-X main.version=VERSION" + ($channel -eq 'next' ? ' -X github.com/harvey-withington/split-sink-1.0/app/internal/instance.channel=next' : '')
 
 $product = (Get-Content "$app\wails.json" -Raw | ConvertFrom-Json).info.productVersion
 $version = $env:RELEASE_VERSION ? $env:RELEASE_VERSION : "$product-dev"
@@ -43,7 +53,7 @@ if ($env:GOOGLE_CLIENT) {
 
 # Every library in the app asks for its licence to come with it.
 function Get-Licences {
-    $modules = go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' . | Sort-Object -Unique
+    $modules = go list -deps -f '{{with .Module}}{{if not .Main}}{{.Path}} {{.Version}}|{{.Dir}}{{end}}{{end}}' . ./cmd/split-sink | Sort-Object -Unique
     $packages = @("Go $(go env GOVERSION)|$(go env GOROOT)") + $modules
     foreach ($name in 'svelte', '@lucide/svelte') { $packages += "$name|$repo\node_modules\$name" }
     foreach ($package in $packages) {
@@ -66,19 +76,22 @@ try {
 
     [void](New-Item -ItemType Directory -Force $bin, $dist)
     Get-Licences | Set-Content $licences
-    Remove-Item $exe, $setup -ErrorAction Ignore
+    Remove-Item $exe, $setup, $commandLine -ErrorAction Ignore
+    $flags = $flags.Replace('VERSION', $version)
+    go build -trimpath -ldflags "-s -w $flags" -o $commandLine ./cmd/split-sink
     if ($env:GOOGLE_CLIENT) { Set-Content $client $env:GOOGLE_CLIENT }
-    wails build -m -nsis -trimpath -platform windows/amd64 -ldflags "-X main.version=$version" -o (Split-Path $exe -Leaf)
+    wails build -m -nsis -trimpath -platform windows/amd64 -ldflags $flags -o (Split-Path $exe -Leaf)
     if (-not (Test-Path $setup)) { throw 'The setup file was not built. See the output above.' }
 
     Remove-Item "$dist\*" -Recurse -Force
-    $name = "SplitSink-$version-win-x64"
+    $name = "$key-$version-win-x64"
     Copy-Item $setup "$dist\$name-setup.exe"
 
     $stage = "$bin\portable"
     Remove-Item $stage -Recurse -Force -ErrorAction Ignore
     [void](New-Item -ItemType Directory $stage)
-    Copy-Item $exe "$stage\SplitSink.exe"
+    Copy-Item $exe "$stage\$key.exe"
+    Copy-Item $commandLine $stage
     Copy-Item "$repo\LICENSE" "$stage\LICENSE.txt"
     Copy-Item $licences $stage
     Set-Content "$stage\portable" 'While this file is here, Split Sink keeps its settings in a data folder beside it.'

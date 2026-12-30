@@ -68,7 +68,7 @@ func (a *App) handleIn(root string, in launch.Intent) {
 		a.mu.Lock()
 		a.announce[root] = true
 		a.mu.Unlock()
-		a.syncer.Sync(root, "")
+		a.syncer.Sync(root, "", "")
 		a.ask(RequestProject, root, "")
 	case launch.ActionSendTo:
 		kind := RequestProject
