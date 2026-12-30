@@ -29,7 +29,9 @@ const (
 type Code string
 
 const (
-	ProjectMissing Code = "projectMissing"
+	ProjectMissing Code = "projectMissing" // the folder is there, and .split-sink isn't
+	ProjectGone    Code = "projectGone"    // nor is the folder
+	ProjectMoved   Code = "projectMoved"   // Detail is the folder it is in now
 	NewerVersion   Code = "newerVersion"
 	Copied         Code = "copied" // the folder is a copy of another project
 	FolderMissing  Code = "folderMissing"

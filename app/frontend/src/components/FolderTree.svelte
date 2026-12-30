@@ -133,9 +133,11 @@
 
   const goesTo = (folder: Folder) =>
     folder.to === 'cloud' ? t('to.cloud', { account: folder.account }) : t('to.nowhere')
+  /** No sync is about to deal with it. */
+  const settled = (f: Folder) => f.status === 'idle' || f.status === 'synced'
   /** It isn't on this PC, and nothing is wrong: opening it says why. */
   const explains = (row: TreeRow) =>
-    row.missing && row.route !== undefined && !hasStatus(row.route) && (row.route.to === 'nowhere' || row.route.status === 'idle')
+    row.missing && row.route !== undefined && !hasStatus(row.route) && (row.route.to === 'nowhere' || settled(row.route))
   const canOpen = (row: TreeRow) => row.hasFolders || explains(row)
   const hasStatus = (f: Folder) =>
     f.status === 'syncing' || f.problem !== null || f.emptied !== '' || f.tracked + f.inUse.length + f.conflicts.length > 0
@@ -168,7 +170,7 @@
         {:else if row.inside > 0}
           <span class="fixed" title={t('tree.insideHint')}>{tn('tree.inside', row.inside)}</span>
         {:else}
-          {#if row.route?.to === 'cloud'}<StatusMark status={row.route.status} />{/if}
+          {#if row.route?.to === 'cloud' && !(row.missing && settled(row.route))}<StatusMark status={row.route.status} />{/if}
           <DestinationSelect
             {project}
             {accounts}

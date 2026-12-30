@@ -37,6 +37,9 @@ func (s *Syncer) Changes(ctx context.Context, root string) (Changes, error) {
 	s.files.Lock()
 	defer s.files.Unlock()
 	v := Changes{Files: []Change{}}
+	if _, err := project.Load(root); errors.Is(err, project.ErrNotProject) {
+		return v, nil // Recheck tells the user
+	}
 	repo, err := gitrepo.Open(ctx, root)
 	switch {
 	case errors.Is(err, gitrepo.ErrGitMissing):

@@ -12,6 +12,7 @@
   import GitChanges from './GitChanges.svelte'
   import PathActions from './PathActions.svelte'
   import ProblemText from './ProblemText.svelte'
+  import ProjectGone from './ProjectGone.svelte'
   import StatusMark from './StatusMark.svelte'
 
   // One project: a line that sums it up, and all of it once it is open. The
@@ -41,6 +42,10 @@
   const unconnected = $derived([
     ...new Set(project.folders.filter((f) => f.to === 'cloud' && !accounts.includes(f.account)).map((f) => f.account)),
   ])
+  /** It isn't where it was, so there is nothing else to show or set. */
+  const gone = $derived(
+    project.problems.find(({ code }) => code === 'projectMissing' || code === 'projectGone' || code === 'projectMoved'),
+  )
   const lastSync = $derived(formatTime(project.lastSync))
   const summary = $derived.by(() => {
     const cloud = project.folders.filter((folder) => folder.to === 'cloud').length
@@ -49,8 +54,12 @@
     return parts.join(' · ') || t('summary.none')
   })
 
+  const recheck = () => attempt(() => app().Recheck(project.root))
+
   $effect(() => {
-    if (active) made = true
+    if (!active) return
+    made = true
+    void recheck()
   })
 
   $effect(() => {
@@ -71,6 +80,9 @@
   }
 </script>
 
+<!-- Folders are moved and deleted while the window is in the background. -->
+<svelte:window onfocus={() => active && recheck()} />
+
 <section bind:this={card} class={{ open }} aria-labelledby="{uid}-name">
   <div class="head">
     <h2 id="{uid}-name">
@@ -88,7 +100,9 @@
   </div>
 
   <div class={['body', { made }]} hidden={!open} {@attach onScreen((now) => (visible = now))}>
-    {#if made}
+    {#if made && gone}
+      <ProjectGone {project} problem={gone} />
+    {:else if made}
       {#each project.problems as problem (problem.code + problem.detail)}
         <div>
           <ProblemText {problem} />

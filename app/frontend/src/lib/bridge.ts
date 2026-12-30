@@ -13,6 +13,8 @@ export type Destination = 'cloud' | 'git' | 'nowhere'
 export type Status = 'idle' | 'queued' | 'syncing' | 'synced' | 'willRetry' | 'asking' | 'failed'
 export type ProblemCode =
   | 'projectMissing'
+  | 'projectGone'
+  | 'projectMoved'
   | 'newerVersion'
   | 'copied'
   | 'folderMissing'
@@ -180,6 +182,10 @@ export interface AppBindings {
   ShowInExplorer(path: string): Promise<void>
   CopyText(text: string): Promise<void>
   AddProject(folder: string): Promise<string>
+  /** Notices that a project was moved or decoupled, or is back. */
+  Recheck(root: string): Promise<void>
+  /** Puts back the project file that is gone, as it last was. */
+  Repair(root: string): Promise<void>
   Subfolders(root: string, path: string): Promise<Subfolder[]>
   Inspect(folder: string, root: string): Promise<FolderInfo>
   Route(choice: Choice): Promise<void>

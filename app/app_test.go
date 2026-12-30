@@ -109,6 +109,9 @@ func TestAddProject(t *testing.T) {
 	if got, err := a.Subfolders(root, "assets"); err != nil || len(got) != 1 || got[0].Path != "assets/raw" {
 		t.Errorf("one level down: %+v %v", got, err)
 	}
+	if got, err := a.Subfolders(root, "gone"); err != nil || len(got) != 0 {
+		t.Errorf("a folder that is gone: %+v %v", got, err)
+	}
 	if _, err := a.Subfolders(root, "../.."); err == nil {
 		t.Error("listed a folder outside the project")
 	}

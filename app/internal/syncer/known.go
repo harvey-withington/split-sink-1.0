@@ -22,6 +22,8 @@ type known struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
 	LastSync time.Time `json:"lastSync"`
+	// Copy is the text of its project file when that was last read, to repair it with.
+	Copy string `json:"copy,omitempty"`
 }
 
 type knownDoc struct {
@@ -87,6 +89,9 @@ func identify(projects []known, p *project.Project) ([]known, error) {
 		}
 	}
 	entry.ID, entry.Name = p.ID, p.Name
+	if text, err := p.Text(); err == nil {
+		entry.Copy = text
+	}
 	if i := indexOf(projects, p.Root); i >= 0 {
 		projects[i] = entry
 		return projects, nil

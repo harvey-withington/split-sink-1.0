@@ -4,6 +4,7 @@ package project
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -137,46 +138,78 @@ func (p *Project) readRoutes() error {
 	return nil
 }
 
-// Save writes the project file, keeping keys the app doesn't know.
-func (p *Project) Save() error {
+// Text is what Save writes, with the keys the app doesn't know.
+func (p *Project) Text() (string, error) {
+	_, text, err := p.encoded()
+	return string(text), err
+}
+
+func (p *Project) encoded() (object, []byte, error) {
 	if p.ReadOnly {
-		return ErrReadOnly
+		return object{}, nil, ErrReadOnly
 	}
 	if err := checkRoutes(p.Routes); err != nil {
-		return err
+		return object{}, nil, err
 	}
 	routes := make([]object, 0, len(p.Routes))
 	for _, r := range p.Routes {
 		o, err := r.object()
 		if err != nil {
-			return err
+			return object{}, nil, err
 		}
 		routes = append(routes, o)
 	}
 	out := p.raw.clone()
 	err := errors.Join(out.set("version", version), out.set("id", p.ID), out.set("name", p.Name), out.set("routes", routes))
 	if err != nil {
-		return err
+		return object{}, nil, err
 	}
 	compact, err := encode(out)
 	if err != nil {
-		return err
+		return object{}, nil, err
 	}
 	var text bytes.Buffer
 	if err := json.Indent(&text, compact, "", "  "); err != nil {
-		return err
+		return object{}, nil, err
 	}
 	text.WriteByte('\n')
+	return out, text.Bytes(), nil
+}
 
-	path := file(p.Root)
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+// Save writes the project file.
+func (p *Project) Save() error {
+	out, text, err := p.encoded()
+	if err != nil {
 		return err
 	}
-	if err := swap.Write(path, text.Bytes(), 0o644); err != nil {
+	if err := write(p.Root, text); err != nil {
 		return err
 	}
 	p.raw = out
 	return nil
+}
+
+// Restore puts back the project file at root from the Text it had. It never
+// replaces one, or makes the project's folder.
+func Restore(root, text string) error {
+	if _, err := parse([]byte(text)); err != nil {
+		return err
+	}
+	if _, err := os.Stat(root); err != nil {
+		return err
+	}
+	if _, err := os.Stat(file(root)); !errors.Is(err, os.ErrNotExist) {
+		return cmp.Or(err, os.ErrExist)
+	}
+	return write(root, []byte(text))
+}
+
+func write(root string, text []byte) error {
+	path := file(root)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	return swap.Write(path, text, 0o644)
 }
 
 // Rel is the route path for a folder inside the project.

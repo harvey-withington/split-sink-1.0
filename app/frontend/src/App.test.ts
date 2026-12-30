@@ -92,6 +92,8 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     ShowInExplorer: done(),
     CopyText: done(),
     AddProject: vi.fn(async (folder: string) => folder),
+    Recheck: done(),
+    Repair: done(),
     Subfolders: vi.fn(async (_root: string, path: string) => folders[path] ?? []),
     Inspect: vi.fn(async () => plain),
     Route: done(),
@@ -402,6 +404,38 @@ test('folders that came while the project was folded are there when it opens', a
   await tick()
   await userEvent.click(await button('video'))
   await waitFor(() => expect(screen.getByRole('treeitem', { name: 'assets' })).not.toHaveTextContent('Not on this PC'))
+})
+
+test('a decoupled project can be removed or repaired, and a moved one followed', async () => {
+  const lost = (code: 'projectMissing' | 'projectMoved' | 'projectGone', detail = ''): AppState => ({
+    ...base,
+    projects: [{ ...video, status: 'failed', problems: [{ code, detail }] }],
+  })
+  const bindings = start({ ...lost('projectMissing'), request: request('project', root) })
+  await userEvent.click(await button('Repair'))
+  expect(bindings.Recheck).toHaveBeenCalledWith(root)
+  expect(bindings.Repair).toHaveBeenCalledWith(root)
+  // Nothing that would set up a new project by the way.
+  expect(screen.queryByRole('tree')).toBeNull()
+  expect(screen.queryByText('Everything else, in git')).toBeNull()
+  await userEvent.click(await button('Remove from the list'))
+  expect(bindings.Forget).toHaveBeenCalledWith(root)
+
+  emit(lost('projectMoved', 'D:\\video\\video-1.0'))
+  await userEvent.click(await button('Use its new place'))
+  expect(bindings.AddProject).toHaveBeenCalledWith('D:\\video\\video-1.0')
+  emit(lost('projectGone'))
+  await tick()
+  expect(screen.queryByRole('button', { name: 'Repair' })).toBeNull()
+})
+
+test('a synced folder that was deleted here says so, and not that it is up to date', async () => {
+  start({ ...base, request: request('project', root) }, { Subfolders: vi.fn(async () => []) })
+  const row = await screen.findByRole('treeitem', { name: 'assets' })
+  expect(row).toHaveTextContent('Not on this PC')
+  expect(row).not.toHaveTextContent('Up to date')
+  await userEvent.click(row)
+  expect(screen.getByText(/asks first if it was here before/)).toBeVisible()
 })
 
 test('one Sync does it all, with a note for git if there is one', async () => {

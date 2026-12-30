@@ -15,7 +15,8 @@ func (s *Syncer) sync(ctx context.Context, root string) {
 	s.update(root, func(state *Project) { *state = starting(*state) })
 	fail := func(err error) {
 		if err != nil && ctx.Err() == nil {
-			s.update(root, func(state *Project) { state.Problems = append(state.Problems, *problemOf(err)) })
+			problem := *s.problemAt(root, err)
+			s.update(root, func(state *Project) { state.Problems = append(state.Problems, problem) })
 		}
 	}
 	defer s.conclude(ctx, root)

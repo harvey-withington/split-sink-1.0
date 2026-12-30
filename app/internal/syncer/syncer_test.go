@@ -264,7 +264,7 @@ func TestCopiedAndMovedProjects(t *testing.T) {
 	if err := os.RemoveAll(root); err != nil {
 		t.Fatal(err)
 	}
-	if got := s.syncNow(t, root); got.Status != Failed || got.Problems[0].Code != ProjectMissing {
+	if got := s.syncNow(t, root); got.Status != Failed || got.Problems[0].Code != ProjectGone {
 		t.Errorf("a project that has gone: %+v", got)
 	}
 	s.add(t, moved)

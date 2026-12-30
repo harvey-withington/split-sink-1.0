@@ -28,7 +28,7 @@ func (s *Syncer) Edit(ctx context.Context, root string, change func(*project.Pro
 	s.files.Lock()
 	defer s.files.Unlock()
 	p, err := project.Load(root)
-	if errors.Is(err, project.ErrNotProject) {
+	if errors.Is(err, project.ErrNotProject) && !s.Knows(root) { // or it is for the user to repair
 		p, err = project.New(root), nil
 	}
 	if err != nil {
@@ -86,13 +86,17 @@ func (s *Syncer) readAll() {
 	for _, listed := range s.Projects() {
 		p, err := project.Load(listed.Root)
 		if err != nil {
+			problem := *s.problemAt(listed.Root, err)
 			s.update(listed.Root, func(state *Project) {
-				state.Status, state.Problems = Failed, []Problem{*problemOf(err)}
+				state.Status, state.Problems = Failed, []Problem{problem}
 			})
 			continue
 		}
 		p.Root = listed.Root
 		s.showFolders(p)
+		if p.ID != "" {
+			_ = s.identify(p) // for its copy of the project file; the next sync reports trouble
+		}
 	}
 }
 

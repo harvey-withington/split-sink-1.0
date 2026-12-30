@@ -166,8 +166,22 @@ func (a *App) AddProject(folder string) (string, error) {
 	if !errors.Is(err, project.ErrNotProject) {
 		return "", err
 	}
+	if a.syncer.Knows(folder) { // and its project file is gone
+		if err := a.syncer.Repair(folder); !errors.Is(err, syncer.ErrNoCopy) {
+			return folder, err
+		}
+		if err := a.syncer.Forget(folder); err != nil {
+			return "", err
+		}
+	}
 	return folder, a.syncer.Edit(a.work, folder, func(*project.Project) error { return nil })
 }
+
+// Recheck notices that a project was moved or decoupled, or is back.
+func (a *App) Recheck(root string) { a.syncer.Recheck(root) }
+
+// Repair makes a folder that lost its .split-sink the project it was.
+func (a *App) Repair(root string) error { return a.syncer.Repair(root) }
 
 // Subfolder is a folder in a project's tree.
 type Subfolder struct {
@@ -178,7 +192,7 @@ type Subfolder struct {
 }
 
 // Subfolders lists the folders directly in path, "" for the project itself,
-// that can have a destination.
+// that can have a destination. One that is gone has none.
 func (a *App) Subfolders(root, path string) ([]Subfolder, error) {
 	p := project.New(root)
 	dir := root
@@ -189,6 +203,9 @@ func (a *App) Subfolders(root, path string) ([]Subfolder, error) {
 		}
 	}
 	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return []Subfolder{}, nil
+	}
 	if err != nil {
 		return nil, err
 	}

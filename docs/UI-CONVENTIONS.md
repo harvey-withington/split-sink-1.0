@@ -55,6 +55,7 @@ over it. Shared pieces are in `src/components/`:
 |---|---|---|
 | `Rail` | `settingsOpen`, `onprojects`, `onsettings` | The icons at the left |
 | `ProjectCard` | `project`, `accounts`, `open`, `reveal`, `ontoggle`, `onsettings` | Folds to a one-line summary with the one Sync button. Loads nothing until it is open and on screen: there can be hundreds |
+| `ProjectGone` | `project`, `problem` | In place of all of a project that was moved, decoupled (no `.split-sink`) or deleted: use its new place, remove it from the list, or repair it. The app never decides which |
 | `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out. A folder that isn't on this PC keeps its place, dimmed, and says more when opened: nothing about a folder is shown outside the tree |
 | `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone. *Find the folder…* is there only when it may have been renamed on this PC |
 | `Conflicts` | `root`, `folder`, `files` | Files that changed here and in Drive, or in git when `folder` is "": keep this one, that one or both, for one file or all |
