@@ -40,6 +40,9 @@ func (t *tally) progress(ctx context.Context) Progress {
 	defer t.mu.Unlock()
 	p := t.total
 	p.Files, p.Bytes = t.files, min(accounting.Stats(ctx).GetBytes(), t.total.TotalBytes)
+	if p.Files == p.TotalFiles {
+		p.Bytes = p.TotalBytes // the count of the last file can come late
+	}
 	return p
 }
 
