@@ -1,8 +1,10 @@
 <script lang="ts">
   import ConnectForm from '../../components/ConnectForm.svelte'
   import GoogleClient from '../../components/GoogleClient.svelte'
+  import SharedRecipes from '../../components/SharedRecipes.svelte'
   import SettingsFold from '../../components/SettingsFold.svelte'
-  import { app, type AppState } from '../../lib/bridge'
+  import { labelOf } from '../../lib/accounts'
+  import { app, type Account, type AppState } from '../../lib/bridge'
   import { t } from '../../lib/i18n'
   import { attempt, confirmAction } from '../../lib/ui.svelte'
 
@@ -18,27 +20,30 @@
     return current.googleBuiltIn ? 'account.clientBuiltIn' : 'account.clientSet'
   })
 
-  async function disconnect(account: string): Promise<void> {
+  async function disconnect(account: Account): Promise<void> {
     const yes = await confirmAction({
-      title: t('account.disconnectTitle', { name: account }),
-      message: t('account.disconnectMessage'),
+      title: t('account.disconnectTitle', { name: account.name }),
+      message: t('account.disconnectMessage', { place: labelOf(account) }),
       confirmLabel: t('account.disconnect'),
       danger: true,
     })
-    if (yes) await attempt(() => app().Disconnect(account))
+    if (yes) await attempt(() => app().Disconnect(account.name))
   }
 </script>
 
 <SettingsFold
   id="accounts"
   title={t('account.title')}
-  summary={none ? t('account.none') : current.accounts.join(', ')}
+  summary={none ? t('account.none') : current.accounts.map(labelOf).join(', ')}
   warn={none}
 >
-  {#each current.accounts as account (account)}
+  {#each current.accounts as account (account.name)}
     <div class="row between account">
-      <strong>{account}</strong>
-      <button aria-label={t('account.disconnectLabel', { name: account })} onclick={() => disconnect(account)}>
+      <span class="what">
+        <strong>{account.name}</strong>
+        <span class="muted">{[account.service, account.where].filter(Boolean).join(' · ')}</span>
+      </span>
+      <button aria-label={t('account.disconnectLabel', { name: account.name })} onclick={() => disconnect(account)}>
         {t('account.disconnect')}
       </button>
     </div>
@@ -57,7 +62,24 @@
   <GoogleClient state={current} />
 </SettingsFold>
 
+<SettingsFold id="recipes" title={t('recipes.title')} summary={t('recipes.summary')}>
+  <SharedRecipes />
+</SettingsFold>
+
 <style>
+  .what {
+    display: flex;
+    flex: 1;
+    gap: 8px;
+    min-width: 0;
+  }
+
+  .what .muted {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
   .account {
     margin-bottom: 8px;
     padding: 6px 8px 6px 12px;

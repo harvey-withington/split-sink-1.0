@@ -17,9 +17,24 @@ const sectionPrefix = "account-"
 func sectionFor(nickname string) string { return sectionPrefix + nickname }
 
 // secretFor is the name an account's login is kept under.
-func secretFor(nickname string) string { return "google:" + nickname }
+func secretFor(a Account) string {
+	if a.IsGoogle() {
+		return "google:" + a.Name
+	}
+	return "place:" + a.Name
+}
 
-// storage is the configuration rclone sees: one Drive remote per account, with
+func driveOptions(client GoogleClient, token string) map[string]string {
+	return map[string]string{
+		"type":                    "drive",
+		"scope":                   "drive.file",
+		config.ConfigClientID:     client.ID,
+		config.ConfigClientSecret: client.Secret,
+		config.ConfigToken:        token,
+	}
+}
+
+// storage is the configuration rclone sees: one remote per account, with
 // its login in the SecretStore. It takes the place of rclone.conf, so rclone
 // never writes a login to a file, and the user's own rclone setup is neither
 // read nor changed.
@@ -36,16 +51,10 @@ func newStorage(secrets SecretStore) *storage {
 }
 
 // put sets up an account's remote.
-func (s *storage) put(nickname string, client GoogleClient, token string) {
+func (s *storage) put(nickname string, options map[string]string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.sections[sectionFor(nickname)] = map[string]string{
-		"type":                    "drive",
-		"scope":                   "drive.file",
-		config.ConfigClientID:     client.ID,
-		config.ConfigClientSecret: client.Secret,
-		config.ConfigToken:        token,
-	}
+	s.sections[sectionFor(nickname)] = options
 }
 
 func (s *storage) GetSectionList() []string {
@@ -111,7 +120,7 @@ func (s *storage) Save() error {
 	defer s.mu.Unlock()
 	var errs []error
 	for section := range s.unsaved {
-		name := secretFor(strings.TrimPrefix(section, sectionPrefix))
+		name := secretFor(googleAccount(strings.TrimPrefix(section, sectionPrefix))) // only Google renews logins
 		if err := s.secrets.Set(name, s.sections[section][config.ConfigToken]); err != nil {
 			errs = append(errs, err)
 			continue

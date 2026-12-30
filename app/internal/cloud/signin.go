@@ -34,6 +34,9 @@ func (c *Cloud) SignIn(ctx context.Context, nickname string, openBrowser func(ur
 	if !validNickname(nickname) {
 		return errors.New("a nickname can use lowercase letters, numbers and hyphens")
 	}
+	if a, found := c.account(nickname); found && !a.IsGoogle() {
+		return fmt.Errorf("there is another account called %s; choose another nickname", nickname)
+	}
 	client, err := c.GoogleClient()
 	if err != nil {
 		return err
@@ -94,7 +97,7 @@ func (c *Cloud) SignIn(ctx context.Context, nickname string, openBrowser func(ur
 	if err != nil {
 		return err
 	}
-	return c.add(nickname, string(raw))
+	return c.add(googleAccount(nickname), string(raw))
 }
 
 // answer is what Google's redirect carried.

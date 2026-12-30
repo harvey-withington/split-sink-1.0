@@ -7,22 +7,26 @@ import (
 	"net"
 	"strings"
 
-	// Only these two backends are built in.
+	// Only these backends are built in: Drive and those in backends.
 	_ "github.com/rclone/rclone/backend/drive"
+	_ "github.com/rclone/rclone/backend/ftp"
 	_ "github.com/rclone/rclone/backend/local"
+	_ "github.com/rclone/rclone/backend/s3"
+	_ "github.com/rclone/rclone/backend/sftp"
+	_ "github.com/rclone/rclone/backend/webdav"
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/fserrors"
 	"golang.org/x/sys/windows"
 )
 
-// Exists reports whether an account's Drive has something at remotePath that
-// Split Sink put there. Drive doesn't show it anything else.
+// Exists reports whether an account has something at remotePath. Drive only shows
+// what Split Sink put there.
 func (c *Cloud) Exists(ctx context.Context, account, remotePath string) (bool, error) {
-	remote, err := c.remote(account)
+	_, base, err := c.remote(ctx, account)
 	if err != nil {
-		return false, err
+		return false, signInError(err)
 	}
-	found, err := exists(ctx, remote+":"+remotePath)
+	found, err := exists(ctx, base+remotePath)
 	return found, signInError(err)
 }
 
@@ -41,13 +45,13 @@ func exists(ctx context.Context, path string) (bool, error) {
 	return err == nil, err
 }
 
-// MakeFolder creates a folder in an account's Drive, if it isn't there yet.
+// MakeFolder creates a folder in an account, if it isn't there yet.
 func (c *Cloud) MakeFolder(ctx context.Context, account, remotePath string) error {
-	remote, err := c.remote(account)
+	_, base, err := c.remote(ctx, account)
 	if err != nil {
-		return err
+		return signInError(err)
 	}
-	f, err := fs.NewFs(ctx, remote+":"+remotePath)
+	f, err := fs.NewFs(ctx, base+remotePath)
 	if err != nil {
 		return signInError(err)
 	}

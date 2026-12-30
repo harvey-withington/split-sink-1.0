@@ -2,11 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import App from './App.svelte'
-import type { AppBindings, AppState, Folder, FolderInfo, Project, Request, Subfolder, Suggestion } from './lib/bridge'
+import type { Account, AppBindings, AppState, Folder, FolderInfo, Project, Recipe, Request, Subfolder, Suggestion } from './lib/bridge'
 import { formatBytes, formatTime } from './lib/format'
 import { toasts } from './lib/ui.svelte'
 
 const root = 'D:\\video'
+
+const drive: Account = { name: 'personal', recipe: 'google', service: 'Google Drive', where: '' }
 
 const assets: Folder = {
   path: 'assets',
@@ -40,7 +42,7 @@ const base: AppState = {
   googleBuiltIn: false,
   googleProblem: '',
   googleClientPath: 'C:\\data\\google-client.json',
-  accounts: ['personal'],
+  accounts: [drive],
   projects: [video],
   paused: false,
   features: { explorerMenu: false, startWithWindows: false },
@@ -87,6 +89,9 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     State: vi.fn(async () => state),
     Connect: done(),
     CancelConnect: done(),
+    Recipes: vi.fn(async () => ({ recipes: [], folder: '' })),
+    ApproveRecipe: done(),
+    ConnectPlace: done(),
     Disconnect: done(),
     SetFeature: done(),
     GetGitIdentity: vi.fn(async () => ({ gitMissing: false, name: 'Ann', email: 'ann@example.com' })),
@@ -216,7 +221,7 @@ test('projects fold to a summary, open one at a time, and can be searched', asyn
   const other: Project = { ...video, root: 'D:\\album', name: 'album', status: 'failed', folders: [] }
   const bindings = start({ ...base, projects: [video, other] })
   const first = await button('video')
-  expect(first).toHaveAccessibleDescription('1 folder to Drive')
+  expect(first).toHaveAccessibleDescription('1 folder to Google Drive')
   expect(bindings.Subfolders).not.toHaveBeenCalled()
   await userEvent.click(first)
   await userEvent.click(await button('album'))
@@ -302,7 +307,7 @@ test('without a Google client, connecting is disabled and says why', async () =>
   start({ ...base, googleReady: false, accounts: [], projects: [] })
   await userEvent.click(await button('Settings'))
   await userEvent.click(await screen.findByRole('tab', { name: 'Accounts' }))
-  expect(await button('Connect an account…')).toBeDisabled()
+  expect(await button('Connect')).toBeDisabled()
   expect(screen.getByText(/save it as this file/)).toBeVisible()
   expect(await button('Open C:\\data\\google-client.json in Explorer')).toBeVisible()
 })
@@ -347,7 +352,7 @@ test('a folder that is gone comes back, or goes from Drive after asking', async 
   const bindings = start({ ...base, projects: [{ ...video, folders: [gone] }], request: request('project', root) })
   await userEvent.click(await button('Bring it back'))
   expect(bindings.Settle).toHaveBeenLastCalledWith(root, 'assets', 'restore')
-  await userEvent.click(await button('Delete it in Drive too…'))
+  await userEvent.click(await button('Delete it there too…'))
   expect(bindings.Settle).toHaveBeenCalledTimes(1)
   await userEvent.click(within(await screen.findByRole('dialog')).getByRole('button', { name: 'Delete' }))
   expect(bindings.Settle).toHaveBeenLastCalledWith(root, 'assets', 'delete')
@@ -376,9 +381,9 @@ test('a project from Git is added like any other', async () => {
   expect(await screen.findByText(/uses the account work/)).toBeVisible()
   const row = await screen.findByRole('treeitem', { name: 'audio' })
   expect(row).toHaveTextContent('Not on this PC')
-  expect(screen.queryByText(/Sync brings it from Drive/)).toBeNull()
+  expect(screen.queryByText(/Sync brings it from the account work/)).toBeNull()
   await userEvent.click(row)
-  expect(screen.getByText(/Sync brings it from Drive/)).toBeVisible()
+  expect(screen.getByText(/Sync brings it from the account work/)).toBeVisible()
   await userEvent.click(screen.getByRole('treeitem', { name: 'temp' }))
   expect(screen.getByText(/normal not to have it on a new PC/)).toBeVisible()
   expect(await button('Find the folder…')).toBeVisible()
@@ -542,9 +547,9 @@ test('conflicts are settled one by one or all at once', async () => {
     request: request('project', root),
   })
   expect(await button('Needs attention (1)')).toBeEnabled()
-  const drive = within(await screen.findByRole('group', { name: /2 files changed here and in Drive/ }))
-  expect(drive.getAllByText(/^Drive: .*31 bytes/)[0]).toHaveTextContent('(newer)')
-  await userEvent.click(drive.getByRole('button', { name: 'Keep the one in Drive: a.txt' }))
+  const drive = within(await screen.findByRole('group', { name: /2 files changed here and in Google Drive \(personal\)/ }))
+  expect(drive.getAllByText(/^Google Drive \(personal\): .*31 bytes/)[0]).toHaveTextContent('(newer)')
+  await userEvent.click(drive.getByRole('button', { name: 'Keep the one in Google Drive (personal): a.txt' }))
   expect(bindings.Resolve).toHaveBeenLastCalledWith(root, 'assets', ['a.txt'], 'there')
   await userEvent.click(drive.getByRole('button', { name: 'Keep both, for all of them' }))
   expect(bindings.Resolve).toHaveBeenLastCalledWith(root, 'assets', ['a.txt', 'b.txt'], 'both')
@@ -611,7 +616,7 @@ test('suggestions say why, and wait for the user', async () => {
     suggestion,
     { ...suggestion, path: 'renders', to: 'nowhere' as const, why: 'program' as const, by: 'Claude Code', reason: 'Made by the build.' },
   ]
-  const state = { ...base, accounts: ['personal', 'work'], request: request('project', root), suggestions: { [root]: suggestions } }
+  const state = { ...base, accounts: [drive, { ...drive, name: 'work' }], request: request('project', root), suggestions: { [root]: suggestions } }
   const go = start(state)
   const box = within(await screen.findByRole('region', { name: 'Suggested destinations' }))
   box.getByText('212 images, 1.5 GB')
@@ -626,7 +631,7 @@ test('suggestions say why, and wait for the user', async () => {
 
 test('a suggestion for the cloud needs an account first', async () => {
   start({ ...base, accounts: [], projects: [{ ...video, folders: [] }], request: request('project', root), suggestions: { [root]: [suggestion] } })
-  await screen.findByRole('button', { name: 'Google Drive: connect an account first' })
+  await screen.findByRole('button', { name: 'Connect an account first' })
   expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Accept the suggestion for media' }).disabled).toBe(true)
 })
 
@@ -639,4 +644,60 @@ test('AI access is off until it is switched on, and says how to connect', async 
   expect(box.checked).toBe(false)
   await userEvent.click(box)
   expect(go.SetAIAccess).toHaveBeenCalledWith(true)
+})
+
+const recipe: Recipe = {
+  id: 'server',
+  name: 'My server',
+  about: 'A server at home.',
+  backend: 'webdav',
+  options: { vendor: 'other' },
+  ask: [
+    { option: 'url', label: 'Address', hint: 'Starts with https://', kind: '', default: '', optional: false, choices: null },
+    { option: 'pass', label: 'Password', hint: '', kind: 'secret', default: '', optional: false, choices: null },
+    { option: 'tls', label: 'Encrypt', hint: '', kind: 'check', default: 'true', optional: false, choices: null },
+    { option: 'folder', label: 'Folder', hint: '', kind: 'folder', default: '', optional: true, choices: null },
+  ],
+  builtIn: true,
+  approved: true,
+  hash: 'abc',
+  file: '',
+  problem: '',
+}
+
+test('an account on another service is connected with the answers to its questions', async () => {
+  const user = userEvent.setup()
+  const go = start(base, {
+    Recipes: vi.fn(async () => ({ recipes: [recipe], folder: 'C:\\data\\recipes' })),
+    PickFolder: vi.fn(async () => 'E:\\Backup'),
+  })
+  await user.click(await button('Settings'))
+  await user.click(await screen.findByRole('tab', { name: 'Accounts' }))
+  await user.selectOptions(await screen.findByLabelText('Where'), 'My server')
+  expect(screen.getByLabelText('Nickname')).toHaveValue('')
+  await user.type(screen.getByLabelText('Nickname'), 'home')
+  await user.type(screen.getByLabelText('Address'), 'https://home.example')
+  expect(screen.getByLabelText('Password')).toHaveAttribute('type', 'password')
+  await user.type(screen.getByLabelText('Password'), 'secret')
+  await user.click(screen.getByLabelText('Encrypt'))
+  await user.click(await button('Browse…'))
+  vi.mocked(go.State).mockResolvedValue({ ...base, accounts: [drive, { name: 'home', recipe: 'server', service: 'My server', where: 'https://home.example' }] })
+  await user.click(await button('Connect'))
+  expect(go.ConnectPlace).toHaveBeenCalledWith('home', 'server', { url: 'https://home.example', pass: 'secret', tls: 'false', folder: 'E:\\Backup' })
+  await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue('')) // it doesn't stay in the window
+})
+
+test('a recipe from someone else shows what it does and has to be allowed', async () => {
+  const user = userEvent.setup()
+  const theirs = { ...recipe, name: 'Theirs', builtIn: false, approved: false, file: 'C:\\data\\recipes\\theirs.yaml' }
+  const broken = { ...recipe, id: '', name: 'broken.yaml', builtIn: false, approved: false, file: 'C:\\data\\recipes\\broken.yaml', problem: 'it has no name' }
+  const go = start(base, { Recipes: vi.fn(async () => ({ recipes: [theirs, broken], folder: 'C:\\data\\recipes' })) })
+  await user.click(await button('Settings'))
+  await user.click(await screen.findByRole('tab', { name: 'Accounts' }))
+  expect(await screen.findByRole('option', { name: 'Theirs (allow its recipe first)' })).toBeDisabled()
+  await user.click(await button('Recipes from others'))
+  expect(await screen.findByText('vendor: other')).toBeInTheDocument()
+  expect(screen.getByText(/it has no name/)).toBeInTheDocument()
+  await user.click(await button('Allow the recipe Theirs'))
+  expect(go.ApproveRecipe).toHaveBeenCalledWith('server', 'abc')
 })

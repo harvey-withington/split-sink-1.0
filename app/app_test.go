@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/project"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/syncer"
@@ -22,7 +23,7 @@ func TestInspectAndRoute(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{syncer: s, work: work}
+	a := &App{cloud: &cloud.Cloud{}, syncer: s, work: work}
 
 	root := filepath.Join(t.TempDir(), "video")
 	assets := filepath.Join(root, "media", "assets")
@@ -86,7 +87,7 @@ func TestAddProject(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{syncer: s, work: t.Context()}
+	a := &App{cloud: &cloud.Cloud{}, syncer: s, work: t.Context()}
 	root := filepath.Join(t.TempDir(), "video")
 	for _, name := range []string{"assets/raw", ".git", "cache"} {
 		if err := os.MkdirAll(filepath.Join(root, name), 0o755); err != nil {
@@ -116,7 +117,7 @@ func TestAddProject(t *testing.T) {
 		t.Error("listed a folder outside the project")
 	}
 	for _, test := range []struct{ folder, dest, want string }{
-		{"assets", "cloud:personal", "goes to Google Drive (personal) when you click Sync."},
+		{"assets", "cloud:personal", "goes to personal when you click Sync."},
 		{"cache", "nowhere", "stays on this PC only."},
 		{"cache", "git", "goes to git again, with the rest of the project."},
 	} {
@@ -143,7 +144,7 @@ func TestProjectFromTemplate(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	a := &App{syncer: s, work: t.Context()}
+	a := &App{cloud: &cloud.Cloud{}, syncer: s, work: t.Context()}
 	root := filepath.Join(t.TempDir(), "Harbour film")
 	for name, content := range map[string]string{
 		".split-sink/project.json": `{

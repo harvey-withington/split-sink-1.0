@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, type Folder } from '../lib/bridge'
+  import { app, type Account, type Folder } from '../lib/bridge'
+  import { placeOf } from '../lib/accounts'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { fullPath } from '../lib/tree'
@@ -12,14 +13,16 @@
   interface Props {
     root: string
     folder: Folder
+    accounts: Account[]
     /** It isn't where the project says it is. */
     missing?: boolean
   }
 
-  let { root, folder, missing = false }: Props = $props()
+  let { root, folder, accounts, missing = false }: Props = $props()
 
   const progress = $derived(folder.progress)
   const problem = $derived(folder.problem)
+  const place = $derived(placeOf(accounts, folder.account))
   /** The user has to say what happened to the whole folder. */
   const lost = $derived(folder.emptied || (problem?.code === 'folderMissing' ? 'here' : ''))
 
@@ -36,8 +39,8 @@
   async function deleteToo(): Promise<void> {
     const here = lost === 'there'
     const yes = await confirmAction({
-      title: t(here ? 'folder.deleteHereTitle' : 'folder.deleteThereTitle', { path: folder.path }),
-      message: t(here ? 'folder.deleteHereMessage' : 'folder.deleteThereMessage'),
+      title: t(here ? 'folder.deleteHereTitle' : 'folder.deleteThereTitle', { path: folder.path, place }),
+      message: t(here ? 'folder.deleteHereMessage' : 'folder.deleteThereMessage', { place }),
       confirmLabel: t('folder.delete'),
       danger: true,
     })
@@ -75,22 +78,22 @@
 {#if problem}<ProblemText {problem} />{/if}
 
 {#if lost}
-  {#if folder.emptied}<p>{t(folder.emptied === 'here' ? 'folder.emptiedHere' : 'folder.emptiedThere')}</p>{/if}
+  {#if folder.emptied}<p>{t(folder.emptied === 'here' ? 'folder.emptiedHere' : 'folder.emptiedThere', { place })}</p>{/if}
   <div class="row">
     <button onclick={restore}>{t(lost === 'here' ? 'folder.bringBack' : 'folder.uploadAgain')}</button>
     {#if problem}<button onclick={find}>{t('folder.find')}</button>{/if}
-    <button onclick={deleteToo}>{t(lost === 'here' ? 'folder.deleteThere' : 'folder.deleteHere')}</button>
+    <button onclick={deleteToo}>{t(lost === 'here' ? 'folder.deleteThere' : 'folder.deleteHere', { place })}</button>
   </div>
 {:else if missing && folder.to === 'cloud' && (folder.status === 'idle' || folder.status === 'synced') && !problem}
   <!-- As it should be on a new PC. If the folder was here before, Sync asks where it went. -->
-  <p class="muted">{t('folder.notHereYet')}</p>
+  <p class="muted">{t('folder.notHereYet', { place })}</p>
 {:else if missing && (folder.to === 'nowhere' || problem?.code === 'noDriveFolder')}
   <!-- Sync can't tell whether it was renamed. -->
   {#if !problem}<p class="muted">{t('folder.notHere')}</p>{/if}
   <button onclick={find}>{t('folder.find')}</button>
 {/if}
 
-{#if folder.conflicts.length > 0}<Conflicts {root} folder={folder.path} files={folder.conflicts} />{/if}
+{#if folder.conflicts.length > 0}<Conflicts {root} folder={folder.path} files={folder.conflicts} {place} />{/if}
 
 {#if folder.inUse.length > 0}
   <FileList title={tn('folder.inUse', folder.inUse.length)} folder={fullPath(root, folder.path)} files={folder.inUse} />
@@ -100,7 +103,7 @@
   <p class="row">
     <span>{tn('folder.tracked', folder.tracked)}</span>
     {#if folder.to === 'cloud'}
-      <span class="muted">{t('folder.trackedCloud')}</span>
+      <span class="muted">{t('folder.trackedCloud', { place })}</span>
     {:else}
       <button onclick={stopTracking}>{t('folder.stopTrackingEllipsis')}</button>
     {/if}

@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, type Suggestion } from '../lib/bridge'
+  import { find, labelOf } from '../lib/accounts'
+  import { app, type Account, type Suggestion } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { attempt } from '../lib/ui.svelte'
@@ -9,7 +10,7 @@
   interface Props {
     root: string
     suggestions: Suggestion[]
-    accounts: string[]
+    accounts: Account[]
     onconnect: () => void
   }
 
@@ -18,8 +19,8 @@
   /** Accounts that were chosen here in place of the suggested one, by path. */
   let chosen = $state<Record<string, string>>({})
 
-  const accountOf = (s: Suggestion) => (s.to === 'cloud' ? chosen[s.path] || s.account || (accounts[0] ?? '') : '')
-  const isReady = (s: Suggestion) => s.to !== 'cloud' || accounts.includes(accountOf(s))
+  const accountOf = (s: Suggestion) => (s.to === 'cloud' ? chosen[s.path] || s.account || (accounts[0]?.name ?? '') : '')
+  const isReady = (s: Suggestion) => s.to !== 'cloud' || find(accounts, accountOf(s)) !== undefined
   const ready = $derived(suggestions.filter(isReady))
 
   function reason(s: Suggestion): string {
@@ -69,7 +70,7 @@
             aria-label={t('suggest.account', { path: s.path })}
             onchange={(event) => (chosen[s.path] = event.currentTarget.value)}
           >
-            {#each accounts as account (account)}<option value={account}>{t('to.cloud', { account })}</option>{/each}
+            {#each accounts as one (one.name)}<option value={one.name}>{labelOf(one)}</option>{/each}
           </select>
         {:else}
           <span>{t(s.to === 'nowhere' ? 'to.nowhere' : 'to.default')}</span>

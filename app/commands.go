@@ -47,7 +47,7 @@ func runCommand(args []string, dir string, accounts *cloud.Cloud) error {
 	for _, f := range shell.Features {
 		// Another copy of the app may have put its own entries there: those stay.
 		if want := slices.Contains(on, f); want || sh.On(f) {
-			errs = append(errs, sh.Set(f, want, accounts.Accounts()))
+			errs = append(errs, sh.Set(f, want, menuAccounts(accounts)))
 		}
 	}
 	return errors.Join(errs...)

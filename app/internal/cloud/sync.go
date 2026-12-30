@@ -1,10 +1,12 @@
 package cloud
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -34,9 +36,9 @@ func IsJunk(name string) bool {
 	})
 }
 
-// ErrNotInDrive means an account's Drive has no such folder that Split Sink
-// can see. It only sees what was uploaded with the same Google account.
-var ErrNotInDrive = errors.New("Google Drive has no such folder for this account")
+// ErrNotInDrive means an account has no such folder that Split Sink can see. In
+// Google Drive it only sees what was uploaded with the same account.
+var ErrNotInDrive = errors.New("there is no such folder in this account")
 
 // Progress is how far a sync has got, in both directions together.
 type Progress struct {
@@ -72,7 +74,13 @@ type Job struct {
 	// Delete says to go on where a whole folder was emptied, and Restore to
 	// bring its files back. With neither, the sync stops and asks.
 	Delete, Restore bool
+
+	// place is the ID of the place that the account is now, and source what to call
+	// that in the name of a copy. Sync fills them in.
+	place, source string
 }
+
+func (j Job) label() string { return cmp.Or(j.source, "Drive") }
 
 // Result is what a sync left for later or for the user.
 type Result struct {
@@ -90,13 +98,33 @@ type Result struct {
 // other. Nothing is lost: a file that is replaced or deleted is kept in
 // Previous or PreviousHere, and one that changed on both sides is left alone.
 func (c *Cloud) Sync(ctx context.Context, job Job, report func(Progress)) (Result, error) {
-	remote, err := c.remote(job.Account)
+	a, base, err := c.remote(ctx, job.Account)
 	if err != nil {
-		return Result{}, err
+		return Result{}, signInError(err)
 	}
-	result, err := syncDir(ctx, job, remote+":"+job.RemotePath, remote+":"+job.Previous, report)
+	job.place = a.Place
+	if !a.IsGoogle() {
+		job.source = a.Name
+	}
+	if a.Recipe == "folder" && overlap(job.Folder, strings.TrimPrefix(base, sectionFor(a.Name)+":")+ownFolder) {
+		return Result{}, fmt.Errorf("%s is in the folder that %s syncs to, or the other way round", job.Folder, a.Name)
+	}
+	stillThere := func() error { return c.check(ctx, a, base) }
+	result, err := syncDir(ctx, job, base+job.RemotePath, base+job.Previous, stillThere, report)
 	return result, signInError(err)
 }
+
+// overlap reports whether one of two folders on this PC is in the other.
+func overlap(a, b string) bool {
+	inside := func(p, q string) bool {
+		rel, err := filepath.Rel(filepath.Clean(p), filepath.Clean(q))
+		return err == nil && filepath.IsLocal(rel)
+	}
+	return inside(a, b) || inside(b, a)
+}
+
+// ownFolder is the folder in every place that holds the projects.
+const ownFolder = "Split Sink"
 
 var groups atomic.Int64
 
@@ -106,14 +134,14 @@ func withCounters(ctx context.Context) context.Context {
 }
 
 // syncDir syncs with any rclone remote.
-func syncDir(ctx context.Context, job Job, there, previous string, report func(Progress)) (Result, error) {
+func syncDir(ctx context.Context, job Job, there, previous string, stillThere func() error, report func(Progress)) (Result, error) {
 	ctx, rules := filter.AddConfig(ctx)
 	for _, name := range ignored {
 		if err := rules.Add(false, name); err != nil {
 			return Result{}, err
 		}
 	}
-	s, err := open(withCounters(ctx), job, there, previous)
+	s, err := open(withCounters(ctx), job, there, previous, stillThere)
 	if err != nil {
 		return Result{}, err
 	}
@@ -123,5 +151,5 @@ func syncDir(ctx context.Context, job Job, there, previous string, report func(P
 	}
 	err = s.run(steps, report)
 	// Also after a sync that was cut short: what it did is done.
-	return s.result, errors.Join(err, s.known.save(s.file), s.close())
+	return s.result, errors.Join(err, s.known.save(s.file, job.place), s.close())
 }

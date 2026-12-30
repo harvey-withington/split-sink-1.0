@@ -54,6 +54,16 @@ type world struct {
 	drive string
 	old   string // versions that were replaced or deleted in Drive
 	runs  int
+	// account, remote and place are what the PCs call it.
+	account, remote, place string
+	// source is what a copy of a file from there is called after.
+	source string
+	// setsTime is for a service that gives files its own time, and toTheSecond for
+	// one that keeps theirs without the fraction.
+	setsTime, toTheSecond bool
+	stillThere            func() error
+	// run syncs with a service; nil is with the folders above.
+	run func(ctx context.Context, job Job, run string, report func(Progress)) (Result, error)
 }
 
 type pc struct {
@@ -64,7 +74,11 @@ type pc struct {
 
 func newWorld(t *testing.T) *world {
 	dir := t.TempDir()
-	return &world{t: t, drive: filepath.Join(dir, "drive"), old: filepath.Join(dir, "old")}
+	return &world{
+		t: t, drive: filepath.Join(dir, "drive"), old: filepath.Join(dir, "old"), source: "Drive",
+		account: "personal", remote: "drive",
+		stillThere: func() error { return nil },
+	}
 }
 
 func (w *world) pc() *pc { return &pc{world: w, dir: w.t.TempDir()} }
@@ -74,14 +88,18 @@ func (p *pc) path(name string) string { return filepath.Join(p.dir, "footage", n
 func (p *pc) try(ctx context.Context, change func(*Job)) (Result, error) {
 	p.runs++
 	job := Job{
-		Account: "personal", Folder: p.path(""), RemotePath: "drive", Private: filepath.Join(p.dir, "private"),
+		Account: p.account, Folder: p.path(""), RemotePath: p.remote, Private: filepath.Join(p.dir, "private"),
 		PreviousHere: filepath.Join(p.dir, "old", strconv.Itoa(p.runs)),
 	}
 	if change != nil {
 		change(&job)
 	}
 	p.last = Progress{}
-	return syncDir(ctx, job, p.drive, filepath.Join(p.old, strconv.Itoa(p.runs)), func(now Progress) { p.last = now })
+	run, report := strconv.Itoa(p.runs), func(now Progress) { p.last = now }
+	if p.world.run != nil {
+		return p.world.run(ctx, job, run, report)
+	}
+	return syncDir(ctx, job, p.drive, filepath.Join(p.old, run), p.stillThere, report)
 }
 
 // sync has to work, and leave nothing for the user.
@@ -101,6 +119,14 @@ func (p *pc) remove(name string) {
 	p.t.Helper()
 	if err := os.Remove(p.path(name)); err != nil {
 		p.t.Fatal(err)
+	}
+}
+
+// waitForClock lets time pass for a service that only knows the time to the
+// second, and nothing else about a change that keeps a file's size.
+func waitForClock(w *world) {
+	if w.setsTime || w.toTheSecond {
+		time.Sleep(serverTime + 100*time.Millisecond)
 	}
 }
 
@@ -163,7 +189,9 @@ func TestDecide(t *testing.T) {
 	}
 }
 
-func TestTwoPCs(t *testing.T) {
+func TestTwoPCs(t *testing.T) { everywhere(t, twoPCs) }
+
+func twoPCs(t *testing.T, newWorld func(*testing.T) *world) {
 	w := newWorld(t)
 	one, two := w.pc(), w.pc()
 	big := string(bytes.Repeat([]byte("split sink "), 200_000))
@@ -189,7 +217,7 @@ func TestTwoPCs(t *testing.T) {
 		t.Errorf("a new PC: %+v", two.last)
 	}
 	expect(t, "a new PC", two.path(""), all)
-	if info, err := os.Stat(two.path("raw/clip.bin")); err != nil || !info.ModTime().Equal(old) {
+	if info, err := os.Stat(two.path("raw/clip.bin")); err != nil || !w.setsTime && !info.ModTime().Equal(old) {
 		t.Errorf("the file's own time: %v %v", info, err)
 	}
 	for _, p := range []*pc{one, two} {
@@ -198,6 +226,7 @@ func TestTwoPCs(t *testing.T) {
 		}
 	}
 
+	waitForClock(w)
 	// What Harvey tried: a change on one PC has to reach the other.
 	two.write("été/{take} [1].txt", "second PC")
 	two.write("new.txt", "new")
@@ -221,6 +250,10 @@ func TestTwoPCs(t *testing.T) {
 }
 
 func TestDeletedFolderGoesButAChangeSurvives(t *testing.T) {
+	everywhere(t, deletedFolderGoesButAChangeSurvives)
+}
+
+func deletedFolderGoesButAChangeSurvives(t *testing.T, newWorld func(*testing.T) *world) {
 	w := newWorld(t)
 	one, two := w.pc(), w.pc()
 	one.write("day 1/a.txt", "a")
@@ -247,7 +280,9 @@ func TestDeletedFolderGoesButAChangeSurvives(t *testing.T) {
 	expect(t, "the first PC", one.path(""), map[string]string{"keep.txt": "k"})
 }
 
-func TestConflicts(t *testing.T) {
+func TestConflicts(t *testing.T) { everywhere(t, conflicts) }
+
+func conflicts(t *testing.T, newWorld func(*testing.T) *world) {
 	for choice, want := range map[conflict.Choice]map[string]string{
 		conflict.Here:  {"cut.txt": "two's", "other.txt": "o"},
 		conflict.There: {"cut.txt": "one!", "other.txt": "o"},
@@ -255,6 +290,10 @@ func TestConflicts(t *testing.T) {
 	} {
 		t.Run(string(choice), func(t *testing.T) {
 			w := newWorld(t)
+			if copied, found := want["cut (from Drive).txt"]; found {
+				delete(want, "cut (from Drive).txt")
+				want["cut (from "+w.source+").txt"] = copied
+			}
 			one, two := w.pc(), w.pc()
 			one.write("cut.txt", "first")
 			one.sync()
@@ -289,14 +328,16 @@ func TestConflicts(t *testing.T) {
 
 // Without a memory of these files, as after an update of the app, what is the
 // same is only noted and nothing is taken for deleted.
-func TestFirstSyncOfFilesOnBothSides(t *testing.T) {
+func TestFirstSyncOfFilesOnBothSides(t *testing.T) { everywhere(t, firstSyncOfFilesOnBothSides) }
+
+func firstSyncOfFilesOnBothSides(t *testing.T, newWorld func(*testing.T) *world) {
 	w := newWorld(t)
 	one := w.pc()
 	one.write("same.txt", "same")
 	one.write("differs.txt", "mine")
 	one.write("here.txt", "here")
 	write(t, filepath.Join(w.drive, "same.txt"), []byte("same"))
-	write(t, filepath.Join(w.drive, "differs.txt"), []byte("Drive's"))
+	write(t, filepath.Join(w.drive, "differs.txt"), []byte("ours"))
 	write(t, filepath.Join(w.drive, "there.txt"), []byte("there"))
 	old := time.Now().Add(-time.Hour)
 	if err := os.Chtimes(one.path("same.txt"), old, old); err != nil {
@@ -307,10 +348,12 @@ func TestFirstSyncOfFilesOnBothSides(t *testing.T) {
 		t.Errorf("%+v %v %+v", result, err, one.last)
 	}
 	expect(t, "here", one.path(""), map[string]string{"same.txt": "same", "differs.txt": "mine", "here.txt": "here", "there.txt": "there"})
-	expect(t, "Drive", w.drive, map[string]string{"same.txt": "same", "differs.txt": "Drive's", "here.txt": "here", "there.txt": "there"})
+	expect(t, "Drive", w.drive, map[string]string{"same.txt": "same", "differs.txt": "ours", "here.txt": "here", "there.txt": "there"})
 }
 
-func TestEmptiedFolderIsAQuestion(t *testing.T) {
+func TestEmptiedFolderIsAQuestion(t *testing.T) { everywhere(t, emptiedFolderIsAQuestion) }
+
+func emptiedFolderIsAQuestion(t *testing.T, newWorld func(*testing.T) *world) {
 	setup := func(t *testing.T) (*world, *pc, map[string]string) {
 		w := newWorld(t)
 		one := w.pc()
@@ -351,8 +394,9 @@ func TestEmptiedFolderIsAQuestion(t *testing.T) {
 
 // The files that keep empty folders come and go like others, but leave no old
 // copies, and a folder with nothing else in it has been emptied.
-func TestKeptFolders(t *testing.T) {
-	t.Parallel()
+func TestKeptFolders(t *testing.T) { everywhere(t, keptFolders) }
+
+func keptFolders(t *testing.T, newWorld func(*testing.T) *world) {
 	w := newWorld(t)
 	one, two := w.pc(), w.pc()
 	kept := func(p *pc) {
@@ -438,7 +482,9 @@ func TestFilesInUseWaitForNextTime(t *testing.T) {
 	expect(t, "here", two.path(""), want)
 }
 
-func TestOnlyTheTimeChanged(t *testing.T) {
+func TestOnlyTheTimeChanged(t *testing.T) { everywhere(t, onlyTheTimeChanged) }
+
+func onlyTheTimeChanged(t *testing.T, newWorld func(*testing.T) *world) {
 	w := newWorld(t)
 	one := w.pc()
 	one.write("a.txt", "a")
@@ -450,13 +496,15 @@ func TestOnlyTheTimeChanged(t *testing.T) {
 	if one.sync(); one.last != (Progress{}) {
 		t.Errorf("uploaded again: %+v", one.last)
 	}
-	m, err := loadMemory(memoryFile(filepath.Join(one.dir, "private"), "personal", "drive"))
+	m, err := loadMemory(memoryFile(filepath.Join(one.dir, "private"), one.account, one.remote), one.place)
 	if err != nil || !m["a.txt"].Here.Equal(later.Truncate(100)) {
 		t.Errorf("the new time wasn't noted: %+v %v", m, err)
 	}
 }
 
-func TestNothingAnywhereAndCancel(t *testing.T) {
+func TestNothingAnywhereAndCancel(t *testing.T) { everywhere(t, nothingAnywhereAndCancel) }
+
+func nothingAnywhereAndCancel(t *testing.T, newWorld func(*testing.T) *world) {
 	w := newWorld(t)
 	one := w.pc()
 	if _, err := one.try(t.Context(), nil); !errors.Is(err, ErrNotInDrive) {

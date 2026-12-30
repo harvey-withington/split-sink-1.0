@@ -113,7 +113,7 @@ func TestSignInStoresLoginOnlyInSecrets(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := again.Accounts(); len(got) != 1 || got[0] != "personal" {
+	if got := again.Accounts(); len(got) != 1 || got[0] != googleAccount("personal") {
 		t.Errorf("accounts after reopening: %v", got)
 	}
 }
@@ -148,13 +148,14 @@ func TestRefreshedLoginIsStored(t *testing.T) {
 		reply(w, map[string]any{"access_token": "at-2", "expires_in": 3600, "token_type": "Bearer"})
 	})
 	old, _ := json.Marshal(oauth2.Token{AccessToken: "at-1", RefreshToken: "rt-1", Expiry: time.Now().Add(-time.Hour)})
-	if err := c.add("personal", string(old)); err != nil {
+	if err := c.add(googleAccount("personal"), string(old)); err != nil {
 		t.Fatal(err)
 	}
-	section, err := c.remote("personal")
+	_, base, err := c.remote(t.Context(), "personal")
 	if err != nil {
 		t.Fatal(err)
 	}
+	section := strings.TrimSuffix(base, ":")
 	info, err := fs.Find("drive")
 	if err != nil {
 		t.Fatal(err)
@@ -201,7 +202,10 @@ func TestCredentialManager(t *testing.T) {
 
 func TestStorageKeepsLoginsPrivate(t *testing.T) {
 	c := openTest(t, &MemorySecrets{}, nil)
-	c.storage.put("personal", GoogleClient{}, "login")
+	if err := c.add(googleAccount("personal"), "login"); err != nil {
+		t.Fatal(err)
+	}
+	c.storage.put("personal", driveOptions(GoogleClient{}, "login"))
 	if out, err := c.storage.Serialize(); err == nil || out != "" {
 		t.Errorf("serialized: %q", out)
 	}
@@ -213,7 +217,7 @@ func TestStorageKeepsLoginsPrivate(t *testing.T) {
 	if err := c.storage.Save(); err != nil {
 		t.Fatal(err)
 	}
-	if got, _ := c.secrets.Get(secretFor("personal")); got != "" {
+	if got, _ := c.secrets.Get(secretFor(googleAccount("personal"))); got != "" {
 		t.Errorf("login came back: %q", got)
 	}
 }

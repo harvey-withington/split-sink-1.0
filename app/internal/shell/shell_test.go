@@ -53,7 +53,7 @@ func TestExplorerMenu(t *testing.T) {
 	if !s.On(ExplorerMenu) {
 		t.Error("the first builds' menu isn't recognised")
 	}
-	if err := s.SetExplorerMenu(true, []string{"personal", "work"}); err != nil {
+	if err := s.SetExplorerMenu(true, []Account{{"personal", "Google Drive (personal)"}, {"work", "S3 (work)"}}); err != nil {
 		t.Fatal(err)
 	}
 	if !s.On(ExplorerMenu) || exists(s.key(`Directory\shell\SplitSink.SyncNow`)) {
@@ -78,7 +78,7 @@ func TestExplorerMenu(t *testing.T) {
 	if err := s.SetExplorerMenu(true, nil); err != nil {
 		t.Fatal(err)
 	}
-	if exists(s.key(`Directory\shell\SplitSink\shell\11`)) || read(t, s.key(`Directory\shell\SplitSink\shell\10`), "MUIVerb") != "Google Drive…" {
+	if exists(s.key(`Directory\shell\SplitSink\shell\11`)) || read(t, s.key(`Directory\shell\SplitSink\shell\10`), "MUIVerb") != "Google Drive or elsewhere…" {
 		t.Error("the accounts weren't brought up to date")
 	}
 	for range 2 { // also when it is off already
@@ -93,7 +93,7 @@ func TestExplorerMenu(t *testing.T) {
 
 // Explorer shows no more than 16 items in a menu.
 func TestMenuFits(t *testing.T) {
-	if n := len(items(make([]string, 40))); n > 16 {
+	if n := len(items(make([]Account, 40))); n > 16 {
 		t.Errorf("%d items", n)
 	}
 }

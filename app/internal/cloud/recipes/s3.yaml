@@ -1,0 +1,30 @@
+id: s3
+name: S3
+about: Amazon S3, or anything that works like it, such as Cloudflare R2, Backblaze B2, Wasabi or MinIO.
+backend: s3
+options:
+  no_check_bucket: "true"
+  directory_markers: "true"
+ask:
+  - option: provider
+    label: Service
+    kind: choice
+    default: AWS
+    choices: [AWS, Cloudflare, Backblaze, Wasabi, DigitalOcean, Minio, Other]
+  - option: folder
+    label: Bucket
+    hint: It has to be there already. Add /folder to use only a folder in it.
+  - option: region
+    label: Region
+    hint: Such as ap-southeast-2. For Cloudflare it is auto.
+    optional: true
+  - option: endpoint
+    label: Endpoint
+    hint: The service's address. Leave empty for Amazon.
+    optional: true
+  - option: access_key_id
+    label: Access key ID
+    kind: secret
+  - option: secret_access_key
+    label: Secret access key
+    kind: secret

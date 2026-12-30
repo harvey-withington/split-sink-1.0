@@ -1,0 +1,23 @@
+id: webdav
+name: WebDAV
+about: Nextcloud, ownCloud and other servers that offer WebDAV.
+backend: webdav
+ask:
+  - option: url
+    label: Address
+    hint: Starts with https:// so that nobody can read along. Nextcloud shows it in Files, under Settings.
+  - option: vendor
+    label: Kind of server
+    kind: choice
+    default: other
+    choices: [nextcloud, owncloud, infinitescale, fastmail, rclone, other]
+  - option: user
+    label: User name
+  - option: pass
+    label: Password
+    hint: For Nextcloud, make an app password under Settings, Security.
+    kind: secret
+  - option: folder
+    label: Folder on the server
+    hint: It has to be there already. Leave empty for the top one.
+    optional: true

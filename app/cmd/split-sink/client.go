@@ -20,8 +20,12 @@ const startPatience = 30 * time.Second
 type (
 	state struct {
 		Paused   bool      `json:"paused"`
-		Accounts []string  `json:"accounts"`
+		Accounts []account `json:"accounts"`
 		Projects []project `json:"projects"`
+	}
+	account struct {
+		Name    string `json:"name"`
+		Service string `json:"service"`
 	}
 	project struct {
 		Root      string     `json:"root"`

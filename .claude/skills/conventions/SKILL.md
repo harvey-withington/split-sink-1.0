@@ -18,7 +18,8 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
 - Only `app/main.go` and `app/app*.go` import Wails. `cloud`, `project`,
   `gitrepo` and `syncer` never import Wails or `tray`.
 - Only `cloud` imports rclone, at a pinned version, with the Drive and local
-  backends only (`docs/decisions/0001-rclone-as-a-library.md`).
+  backends and those that recipes can use (`docs/decisions/0001-rclone-as-a-library.md`,
+  `0005-places-and-recipes.md`). A new backend has to pass `services_test.go`.
 - A login goes to Windows Credential Manager and nowhere else: never a file, a
   log or an error message. Nothing in a project folder holds an account's
   address.

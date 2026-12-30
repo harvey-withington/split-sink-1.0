@@ -2,7 +2,6 @@ package cloud
 
 import (
 	"context"
-	"crypto/md5"
 	"errors"
 	"fmt"
 	"path"
@@ -12,7 +11,6 @@ import (
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/accounting"
-	"github.com/rclone/rclone/fs/hash"
 	"github.com/rclone/rclone/fs/operations"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
@@ -157,10 +155,10 @@ func (s *session) do(ctx context.Context, st step) error {
 	return nil
 }
 
-// upload replaces the file in Drive only once the new one is complete, after
+// upload replaces the file in the cloud only once the new one is complete, after
 // putting a copy of the old one aside.
 func (s *session) upload(ctx context.Context, st step) error {
-	in, err := st.here.Open(ctx) // before anything is done in Drive
+	in, err := st.here.Open(ctx) // before anything is done in the cloud
 	if err != nil {
 		return err
 	}
@@ -169,7 +167,7 @@ func (s *session) upload(ctx context.Context, st step) error {
 	}
 	name := st.path
 	if st.there != nil {
-		if err := unchanged(ctx, s.there, st.there); err != nil {
+		if err := unchanged(ctx, s.there, st.there, s.by.window); err != nil {
 			return err
 		}
 		name = st.there.Remote()
@@ -204,14 +202,14 @@ func (s *session) download(ctx context.Context, st step) error {
 	return s.remember(placed, st.there)
 }
 
-// keepBoth gives the file from Drive a new name, on both sides, and then lets
+// keepBoth gives the file from the cloud a new name, on both sides, and then lets
 // the one here take its place.
 func (s *session) keepBoth(ctx context.Context, st step) error {
 	arrived, err := operations.Copy(ctx, s.incoming, nil, st.there.Remote(), st.there)
 	if err != nil {
 		return err
 	}
-	name := conflict.CopyName(st.path, "Drive", func(name string) bool {
+	name := conflict.CopyName(st.path, s.job.label(), func(name string) bool {
 		return absent(ctx, s.here, name) != nil || absent(ctx, s.there, name) != nil
 	})
 	placed, err := operations.Move(s.aside, s.here, nil, name, arrived)
@@ -225,8 +223,12 @@ func (s *session) keepBoth(ctx context.Context, st step) error {
 }
 
 func (s *session) deleteHere(st step) error {
-	// Drive's lists can be behind, so ask for this very file.
+	// Lists can be behind, so ask for this very file.
 	if err := absent(s.aside, s.there, st.path); err != nil {
+		return err
+	}
+	// Nor is a file there when a share or a drive has just gone.
+	if err := s.stillThere(); err != nil {
 		return err
 	}
 	if s.isMarker(st.path) {
@@ -249,11 +251,11 @@ func (s *session) deleteThere(st step) error {
 	if err := absent(s.aside, s.here, st.path); err != nil {
 		return err
 	}
-	if err := unchanged(s.aside, s.there, st.there); err != nil {
+	if err := unchanged(s.aside, s.there, st.there, s.by.window); err != nil {
 		return err
 	}
-	// Its folder stays, even if it is empty now: it may hold files that Drive
-	// doesn't show us.
+	// Its folder stays, even if it is empty now: it may hold files that aren't
+	// shown to us.
 	if s.isMarker(st.path) {
 		if err := st.there.Remove(s.aside); err != nil {
 			return err
@@ -265,19 +267,18 @@ func (s *session) deleteThere(st step) error {
 	return nil
 }
 
-var markerMD5 = fmt.Sprintf("%x", md5.Sum([]byte(keep.Text)))
-
 // isMarker reports whether a file that is about to be deleted is one of ours
 // that keeps an empty folder. Nobody misses those, so no old copy is kept.
 func (s *session) isMarker(name string) bool {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return path.Base(name) == keep.Name && s.known[keyOf(name)].MD5 == markerMD5
+	known, found := s.known[keyOf(name)]
+	return found && path.Base(name) == keep.Name && known.Size == int64(len(keep.Text)) && s.by.recall(&known) == s.markerSum
 }
 
 // putAside moves a file on this PC to the replaced and deleted ones.
 func (s *session) putAside(ctx context.Context, here fs.Object) error {
-	if err := unchanged(ctx, s.here, here); err != nil {
+	if err := unchanged(ctx, s.here, here, 0); err != nil {
 		return err
 	}
 	_, err := operations.Move(s.aside, s.oldHere, nil, here.Remote(), here)
@@ -285,7 +286,7 @@ func (s *session) putAside(ctx context.Context, here fs.Object) error {
 }
 
 // unchanged checks that a file is as it was when it was compared.
-func unchanged(ctx context.Context, f fs.Fs, before fs.Object) error {
+func unchanged(ctx context.Context, f fs.Fs, before fs.Object, window time.Duration) error {
 	now, err := f.NewObject(ctx, before.Remote())
 	if isNotFound(err) {
 		return errMeanwhile
@@ -293,7 +294,7 @@ func unchanged(ctx context.Context, f fs.Fs, before fs.Object) error {
 	if err != nil {
 		return err
 	}
-	if now.Size() != before.Size() || !now.ModTime(ctx).Equal(before.ModTime(ctx)) {
+	if now.Size() != before.Size() || !within(now.ModTime(ctx), before.ModTime(ctx), window) {
 		return errMeanwhile
 	}
 	return nil
@@ -316,15 +317,16 @@ func isNotFound(err error) bool {
 }
 
 func (s *session) remember(here, there fs.Object) error {
-	sum, err := there.Hash(s.ctx, hash.MD5)
-	if err != nil {
+	file := remembered{
+		Path: here.Remote(), Size: here.Size(), Here: here.ModTime(s.ctx), There: there.ModTime(s.ctx), Hash: s.by.sum.String(),
+	}
+	var err error
+	if file.Sum, err = s.by.sumOf(s.ctx, here, there); err != nil {
 		return err
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.known[keyOf(here.Remote())] = remembered{
-		Path: here.Remote(), Size: here.Size(), Here: here.ModTime(s.ctx), There: there.ModTime(s.ctx), MD5: sum,
-	}
+	s.known[keyOf(file.Path)] = file
 	return nil
 }
 

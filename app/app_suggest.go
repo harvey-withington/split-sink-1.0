@@ -111,7 +111,7 @@ func (a *App) Suggest(root string) (int, error) {
 	if accounts := a.cloud.Accounts(); len(accounts) > 0 {
 		for i := range found {
 			if found[i].To == project.Cloud {
-				found[i].Account = accounts[0]
+				found[i].Account = accounts[0].Name
 			}
 		}
 	}

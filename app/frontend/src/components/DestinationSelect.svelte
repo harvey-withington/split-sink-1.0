@@ -1,5 +1,6 @@
 <script lang="ts">
-  import { app, type Destination, type Project } from '../lib/bridge'
+  import { find, labelOf } from '../lib/accounts'
+  import { app, type Account, type Destination, type Project } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
   import { fullPath } from '../lib/tree'
@@ -10,16 +11,16 @@
     path: string
     to: Destination
     account: string
-    accounts: string[]
+    accounts: Account[]
   }
 
   let { project, path, to, account, accounts }: Props = $props()
 
   const value = $derived(to === 'cloud' ? `cloud:${account}` : to)
   // The project may name an account that this PC has no login for.
-  const missing = $derived(to === 'cloud' && !accounts.includes(account))
+  const missing = $derived(to === 'cloud' && !find(accounts, account))
 
-  /** GitHub refuses very large files, so ask before they go to git. */
+  /** Git hosts refuse very large files, so ask before they go to git. */
   async function acceptsLargeFiles(): Promise<boolean> {
     const { large } = await app().Inspect(fullPath(project.root, path), project.root)
     if (large.length === 0) return true
@@ -56,8 +57,8 @@
 
 <select class={{ quiet: to === 'git' }} {value} aria-label={t('destination.label', { path })} onchange={(event) => choose(event.currentTarget)}>
   <option value="git">{t('to.default')}</option>
-  {#each accounts as name (name)}
-    <option value={`cloud:${name}`}>{t('to.cloud', { account: name })}</option>
+  {#each accounts as one (one.name)}
+    <option value={`cloud:${one.name}`}>{labelOf(one)}</option>
   {/each}
   {#if missing}
     <option value={`cloud:${account}`}>{t('syncTo.notConnected', { account })}</option>

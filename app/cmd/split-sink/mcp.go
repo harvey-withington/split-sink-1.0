@@ -78,7 +78,7 @@ func newServer(version string) *mcp.Server {
 	no := false
 	reads := &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: &no}
 
-	add(server, b, &mcp.Tool{Name: "list_projects", Description: "All Split Sink projects on this PC with their status, and the nicknames of the cloud accounts.", Annotations: reads},
+	add(server, b, &mcp.Tool{Name: "list_projects", Description: "All Split Sink projects on this PC with their status, and the nicknames of the accounts that folders can go to.", Annotations: reads},
 		func(ctx context.Context, c *client, _ struct{}) (string, error) {
 			s, err := c.state(ctx)
 			return overview(s), err

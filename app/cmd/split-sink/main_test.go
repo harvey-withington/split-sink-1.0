@@ -47,7 +47,7 @@ func (f *fakeApp) Call(_ context.Context, _ control.Client, method string, param
 	f.mu.Unlock()
 	switch method {
 	case "state":
-		return map[string]any{"accounts": []string{"work"}, "projects": []json.RawMessage{f.project()}}, nil
+		return map[string]any{"accounts": []account{{Name: "work", Service: "S3"}}, "projects": []json.RawMessage{f.project()}}, nil
 	case "find":
 		var in struct{ Folder string }
 		_ = json.Unmarshal(params, &in)
@@ -91,9 +91,9 @@ func TestCommands(t *testing.T) {
 		want string
 	}{
 		{[]string{"status"}, 0, "[needs the user]"},
-		{[]string{"status", inside}, 0, "assets -> cloud account work"},
+		{[]string{"status", inside}, 0, "assets -> account work"},
 		{[]string{"changes", inside}, 0, "modified: script.md"},
-		{[]string{"sync", "-m", "New cut", inside}, exitAsking, "The user has to choose: changed here and in the cloud: a.mov"},
+		{[]string{"sync", "-m", "New cut", inside}, exitAsking, "The user has to choose: changed here and in the account: a.mov"},
 		{[]string{"status", filepath.Dir(app.root)}, exitFailed, "isn't in a Split Sink project"},
 		{[]string{"open", app.root}, 0, ""},
 		{[]string{"nonsense"}, exitUsage, "split-sink status"},
@@ -136,7 +136,7 @@ func TestMCP(t *testing.T) {
 		}
 		return got.Content[0].(*mcp.TextContent).Text, got.IsError
 	}
-	if got, failed := call("list_projects", nil); failed || !strings.Contains(got, "Cloud accounts: work") {
+	if got, failed := call("list_projects", nil); failed || !strings.Contains(got, "Accounts: work (S3)") {
 		t.Error(got)
 	}
 	if got, failed := call("sync", map[string]any{"folder": app.root, "note": "New cut"}); failed || !strings.Contains(got, "offer show_project") {

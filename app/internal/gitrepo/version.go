@@ -10,7 +10,8 @@ import (
 	"strings"
 )
 
-// GitHubLimit is the largest file GitHub accepts.
+// GitHubLimit is the largest file GitHub accepts. Bitbucket, GitLab and others
+// have about the same.
 const GitHubLimit = 100 << 20
 
 var (

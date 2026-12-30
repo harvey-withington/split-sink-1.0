@@ -1,7 +1,8 @@
 <script lang="ts">
   import ChevronRight from '@lucide/svelte/icons/chevron-right'
   import RefreshCw from '@lucide/svelte/icons/refresh-cw'
-  import { app, type Project, type Suggestion } from '../lib/bridge'
+  import { find } from '../lib/accounts'
+  import { app, type Account, type Project, type Suggestion } from '../lib/bridge'
   import { onScreen } from '../lib/attachments'
   import { formatTime } from '../lib/format'
   import { t, tn } from '../lib/i18n'
@@ -21,7 +22,7 @@
   // hundreds of projects cost no more than their lines.
   interface Props {
     project: Project
-    accounts: string[]
+    accounts: Account[]
     suggestions: Suggestion[]
     open: boolean
     /** Bring it into view. */
@@ -42,7 +43,7 @@
   const busy = $derived(project.status === 'syncing')
   /** Accounts that the project names and this PC has no login for. */
   const unconnected = $derived([
-    ...new Set(project.folders.filter((f) => f.to === 'cloud' && !accounts.includes(f.account)).map((f) => f.account)),
+    ...new Set(project.folders.filter((f) => f.to === 'cloud' && !find(accounts, f.account)).map((f) => f.account)),
   ])
   /** It isn't where it was, so there is nothing else to show or set. */
   const gone = $derived(
@@ -50,9 +51,15 @@
   )
   const lastSync = $derived(formatTime(project.lastSync))
   const summary = $derived.by(() => {
-    const cloud = project.folders.filter((folder) => folder.to === 'cloud').length
-    const nowhere = project.folders.length - cloud
-    const parts = [cloud && tn('summary.cloud', cloud), nowhere && tn('summary.nowhere', nowhere)].filter(Boolean)
+    const counts = new Map<string, number>()
+    for (const { to, account } of project.folders) {
+      const service = to === 'cloud' ? (find(accounts, account)?.service ?? account) : ''
+      counts.set(service, (counts.get(service) ?? 0) + 1)
+    }
+    const nowhere = counts.get('') ?? 0
+    counts.delete('')
+    const parts = [...counts].map(([service, count]) => tn('summary.cloud', count, { service }))
+    if (nowhere > 0) parts.push(tn('summary.nowhere', nowhere))
     return parts.join(' · ') || t('summary.none')
   })
 
@@ -117,7 +124,7 @@
         </div>
       {/each}
 
-      {#if project.conflicts.length > 0}<Conflicts root={project.root} folder="" files={project.conflicts} />{/if}
+      {#if project.conflicts.length > 0}<Conflicts root={project.root} folder="" files={project.conflicts} place={t('place.git')} />{/if}
 
       {#if project.tooLarge.length > 0}
         <div>

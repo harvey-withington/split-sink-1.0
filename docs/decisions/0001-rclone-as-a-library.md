@@ -11,7 +11,8 @@ keeps logins in `rclone.conf`, and its own sign-in needs port 53682 free.
 
 ## Decision
 
-rclone is built in at a pinned version, with only the Drive and local backends.
+rclone is built in at a pinned version, with only the backends it needs: Drive, local and
+those of [0005](0005-places-and-recipes.md).
 
 - rclone's configuration storage is replaced by `app/internal/cloud/storage.go`,
   which keeps each login in Windows Credential Manager. The user's own rclone

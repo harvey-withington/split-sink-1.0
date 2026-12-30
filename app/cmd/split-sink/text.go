@@ -35,6 +35,8 @@ var problemText = map[string]string{
 	"folderMissing":  "the folder is gone from this PC; the user has to say whether it was deleted or moved",
 	"signIn":         "the account has to sign in again, in Split Sink's Settings",
 	"noGoogleClient": "Google Drive isn't set up on this PC",
+	"placeGone":      "the drive or share these files go to isn't connected; nothing was changed",
+	"recipe":         "the account's recipe is missing or has changed; the user has to look at it in Split Sink's Settings",
 	"noIdentity":     "git doesn't know the user's name and email address yet",
 	"notInDrive":     "the folder can't be found in the account's storage",
 }
@@ -49,7 +51,7 @@ func (p problem) String() string {
 func destination(f folder) string {
 	switch f.To {
 	case "cloud":
-		return "cloud account " + f.Account
+		return "account " + f.Account
 	case "nowhere":
 		return "nowhere, kept on this PC only"
 	}
@@ -98,12 +100,12 @@ func describe(p project) string {
 		}
 		switch f.Emptied {
 		case "here":
-			line("  The user has to choose: every file is gone from this PC, but not from the cloud. Nothing was changed.")
+			line("  The user has to choose: every file is gone from this PC, but not from the account. Nothing was changed.")
 		case "there":
-			line("  The user has to choose: every file is gone from the cloud, but not from this PC. Nothing was changed.")
+			line("  The user has to choose: every file is gone from the account, but not from this PC. Nothing was changed.")
 		}
 		if len(f.Conflicts) > 0 {
-			line("  The user has to choose: changed here and in the cloud: %s", names(paths(f.Conflicts)))
+			line("  The user has to choose: changed here and in the account: %s", names(paths(f.Conflicts)))
 		}
 		if len(f.InUse) > 0 {
 			line("  In use, for the next sync: %s", names(f.InUse))
@@ -142,7 +144,11 @@ func overview(s state) string {
 		fmt.Fprintf(&b, "%s: %s%s\n    %s\n", p.Name, statusText[p.Status], attention, p.Root)
 	}
 	if len(s.Accounts) > 0 {
-		fmt.Fprintf(&b, "Cloud accounts: %s\n", strings.Join(s.Accounts, ", "))
+		var accounts []string
+		for _, a := range s.Accounts {
+			accounts = append(accounts, a.Name+" ("+a.Service+")")
+		}
+		fmt.Fprintf(&b, "Accounts: %s\n", strings.Join(accounts, ", "))
 	}
 	return b.String()
 }

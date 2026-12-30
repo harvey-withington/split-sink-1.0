@@ -1,0 +1,24 @@
+id: ftp
+name: FTP
+about: For servers with nothing better. FTP can't check that a file arrived intact, and without encryption anyone on the way can read along.
+backend: ftp
+ask:
+  - option: host
+    label: Server
+    hint: Such as ftp.example.com
+  - option: port
+    label: Port
+    default: "21"
+  - option: user
+    label: User name
+  - option: pass
+    label: Password
+    kind: secret
+  - option: explicit_tls
+    label: Encrypt the connection (FTPS)
+    kind: check
+    default: "true"
+  - option: folder
+    label: Folder on the server
+    hint: It has to be there already. Leave empty for the one you start in.
+    optional: true

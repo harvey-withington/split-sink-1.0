@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/control"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
@@ -24,12 +25,18 @@ import (
 // docs/decisions/0004-control-channel.md.
 
 // ClientState is what other programs see: no paths of the app's own files, and
-// accounts by nickname only.
+// accounts without the place they are in.
 type ClientState struct {
 	Version  string           `json:"version"`
 	Paused   bool             `json:"paused"`
-	Accounts []string         `json:"accounts"`
+	Accounts []ClientAccount  `json:"accounts"`
 	Projects []syncer.Project `json:"projects"`
+}
+
+// ClientAccount is an account by nickname, with its service in words.
+type ClientAccount struct {
+	Name    string `json:"name"`
+	Service string `json:"service"`
 }
 
 type controller struct{ app *App }
@@ -62,7 +69,15 @@ func (c controller) State(client control.Client) (any, error) {
 		return nil, err
 	}
 	a := c.app
-	return ClientState{Version: version, Paused: a.syncer.Paused(), Accounts: a.cloud.Accounts(), Projects: withoutLogins(a.syncer.Projects()...)}, nil
+	return ClientState{Version: version, Paused: a.syncer.Paused(), Accounts: clientAccounts(a.cloud.Accounts()), Projects: withoutLogins(a.syncer.Projects()...)}, nil
+}
+
+func clientAccounts(accounts []cloud.Account) []ClientAccount {
+	out := []ClientAccount{}
+	for _, account := range accounts {
+		out = append(out, ClientAccount{Name: account.Name, Service: account.Service})
+	}
+	return out
 }
 
 // withoutLogins takes user names and passwords out of the addresses in git's
@@ -268,7 +283,10 @@ func (a *App) suggestFor(root string, client control.Client, added []suggest.Sug
 	if err != nil {
 		return err
 	}
-	accounts := a.cloud.Accounts()
+	accounts := []string{}
+	for _, account := range a.cloud.Accounts() {
+		accounts = append(accounts, account.Name)
+	}
 	clean := make([]suggest.Suggestion, 0, len(added))
 	for _, s := range added {
 		if s.To == project.Cloud && !slices.Contains(accounts, s.Account) {

@@ -2,6 +2,7 @@
   import ConnectForm from '../components/ConnectForm.svelte'
   import PathActions from '../components/PathActions.svelte'
   import PathLine from '../components/PathLine.svelte'
+  import { find, labelOf, placeOf } from '../lib/accounts'
   import { app, errorText, type AppState, type Destination, type FolderInfo } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn } from '../lib/i18n'
@@ -32,8 +33,8 @@
   const account = $derived(to === 'cloud' ? picked.slice('cloud:'.length) : '')
   const size = $derived(info ? `${tn('files', info.files)}, ${formatBytes(info.bytes)}` : '')
   // The project may name an account that this PC has no login for.
-  const missingAccount = $derived(info?.account && !current.accounts.includes(info.account) ? info.account : '')
-  const connected = $derived(to !== 'cloud' || current.accounts.includes(account))
+  const missingAccount = $derived(info?.account && !find(current.accounts, info.account) ? info.account : '')
+  const connected = $derived(to !== 'cloud' || find(current.accounts, account) !== undefined)
 
   async function inspect(root: string): Promise<void> {
     const turn = ++latest
@@ -111,8 +112,8 @@
   <section class="card">
     <fieldset>
       <legend>{t('syncTo.where')}</legend>
-      {#each current.accounts as name (name)}
-        <label class="check"><input type="radio" bind:group={picked} value={`cloud:${name}`} /> {t('to.cloud', { account: name })}</label>
+      {#each current.accounts as one (one.name)}
+        <label class="check"><input type="radio" bind:group={picked} value={`cloud:${one.name}`} /> {labelOf(one)}</label>
       {/each}
       {#if missingAccount}
         <label class="check">
@@ -139,7 +140,7 @@
     <section class="card">
       <p>{tn('folder.tracked', info.tracked)}</p>
       {#if to === 'cloud'}
-        <p class="muted">{t('folder.trackedCloud')}</p>
+        <p class="muted">{t('folder.trackedCloud', { place: placeOf(current.accounts, account) })}</p>
       {:else}
         <label class="check"><input type="checkbox" bind:checked={stopTracking} /> {t('folder.stopTracking')}</label>
         <p class="muted">{t('folder.stopTrackingMessage')}</p>
@@ -163,7 +164,7 @@
 
   <p role="status">
     {#if to === 'cloud'}
-      {t(connected ? 'syncTo.summaryCloud' : 'syncTo.connectFirst', { size, account })}
+      {t(connected ? 'syncTo.summaryCloud' : 'syncTo.connectFirst', { size, account, place: placeOf(current.accounts, account) })}
     {:else}
       {t(to === 'git' ? 'syncTo.summaryGit' : 'syncTo.summaryNowhere')}
     {/if}

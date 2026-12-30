@@ -3,7 +3,8 @@
   import FolderIcon from '@lucide/svelte/icons/folder'
   import { untrack } from 'svelte'
   import { SvelteMap, SvelteSet } from 'svelte/reactivity'
-  import { app, errorText, type Folder, type Project, type Subfolder } from '../lib/bridge'
+  import { placeOf } from '../lib/accounts'
+  import { app, errorText, type Account, type Folder, type Project, type Subfolder } from '../lib/bridge'
   import { t, tn } from '../lib/i18n'
   import { ancestors, fullPath, parentOf, pathKey, treeRows, type TreeRow } from '../lib/tree'
   import { showToast } from '../lib/ui.svelte'
@@ -16,7 +17,7 @@
   // where it goes at the right. One that isn't on this PC keeps its place.
   interface Props {
     project: Project
-    accounts: string[]
+    accounts: Account[]
     /** On screen, so worth keeping up to date. */
     active: boolean
   }
@@ -132,7 +133,7 @@
   }
 
   const goesTo = (folder: Folder) =>
-    folder.to === 'cloud' ? t('to.cloud', { account: folder.account }) : t('to.nowhere')
+    folder.to === 'cloud' ? placeOf(accounts, folder.account) : t('to.nowhere')
   /** No sync is about to deal with it. */
   const settled = (f: Folder) => f.status === 'idle' || f.status === 'synced'
   /** It isn't on this PC, and nothing is wrong: opening it says why. */
@@ -182,7 +183,7 @@
         <PathActions path={fullPath(project.root, row.path)} tabbable={row.path === tabStop} />
       </div>
       {#if row.route && (hasStatus(row.route) || (explains(row) && isOpen(row)))}
-        <div class="status"><FolderStatus root={project.root} folder={row.route} missing={row.missing} /></div>
+        <div class="status"><FolderStatus root={project.root} folder={row.route} {accounts} missing={row.missing} /></div>
       {/if}
     </div>
   {/each}

@@ -26,12 +26,18 @@ type remembered struct {
 	Size  int64     `json:"size"`
 	Here  time.Time `json:"here"` // when it was last changed, by each side's account
 	There time.Time `json:"there"`
-	MD5   string    `json:"md5"`
+	// Sum is a checksum of the content; "" if it isn't known. Hash is its kind,
+	// and "" is MD5, which was the only one at first.
+	Sum  string `json:"md5"`
+	Hash string `json:"hash,omitempty"`
 }
 
 type memoryDoc struct {
-	Version int          `json:"version"`
-	Files   []remembered `json:"files"`
+	Version int `json:"version"`
+	// Place is the ID of the place it is about, if that has one. An account of the
+	// same name can be connected to another place later.
+	Place string       `json:"place,omitempty"`
+	Files []remembered `json:"files"`
 }
 
 const memoryVersion = 1
@@ -43,7 +49,7 @@ func memoryFile(dir, account, remotePath string) string {
 	return filepath.Join(dir, hex.EncodeToString(sum[:8])+".json")
 }
 
-func loadMemory(path string) (memory, error) {
+func loadMemory(path, place string) (memory, error) {
 	raw, err := swap.Read(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return memory{}, nil
@@ -52,7 +58,7 @@ func loadMemory(path string) (memory, error) {
 		return nil, err
 	}
 	var doc memoryDoc
-	if err := json.Unmarshal(raw, &doc); err != nil || doc.Version != memoryVersion {
+	if err := json.Unmarshal(raw, &doc); err != nil || doc.Version != memoryVersion || doc.Place != place {
 		// Without it nothing is deleted, and what differs becomes a question.
 		return memory{}, nil
 	}
@@ -63,8 +69,8 @@ func loadMemory(path string) (memory, error) {
 	return m, nil
 }
 
-func (m memory) save(path string) error {
-	doc := memoryDoc{Version: memoryVersion, Files: make([]remembered, 0, len(m))}
+func (m memory) save(path, place string) error {
+	doc := memoryDoc{Version: memoryVersion, Place: place, Files: make([]remembered, 0, len(m))}
 	for _, file := range m {
 		doc.Files = append(doc.Files, file)
 	}
@@ -96,8 +102,12 @@ func makePrivate(dir string) error {
 // HasSynced reports whether these files have been synced with a Drive folder
 // before, from this copy of the project.
 func HasSynced(private, account, remotePath string) bool {
-	m, err := loadMemory(memoryFile(private, account, remotePath))
-	return err != nil || len(m) > 0
+	raw, err := swap.Read(memoryFile(private, account, remotePath))
+	if errors.Is(err, os.ErrNotExist) {
+		return false
+	}
+	var doc memoryDoc
+	return err != nil || json.Unmarshal(raw, &doc) == nil && len(doc.Files) > 0
 }
 
 // Forget makes the next sync with a Drive folder start anew: nothing counts as

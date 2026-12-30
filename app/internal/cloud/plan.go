@@ -3,10 +3,8 @@ package cloud
 import (
 	"context"
 	"strings"
-	"time"
 
 	"github.com/rclone/rclone/fs"
-	"github.com/rclone/rclone/fs/hash"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
 )
@@ -18,9 +16,9 @@ const (
 	nothing     action = iota
 	remember           // both sides have the same: note that
 	forget             // neither side has it any more
-	upload             // to Drive
+	upload             // to the cloud
 	download           // to this PC
-	deleteHere         // it was deleted in Drive
+	deleteHere         // it was deleted in the cloud
 	deleteThere        // it was deleted on this PC
 	ask                // it changed on both sides
 	keepBoth           // the user's answer to that
@@ -92,17 +90,17 @@ type step struct {
 
 // compare looks at one file. It reads the file here only if its time has
 // changed and its size hasn't.
-func compare(ctx context.Context, here, there fs.Object, known *remembered) (changes, error) {
+func (by comparer) compare(ctx context.Context, here, there fs.Object, known *remembered) (changes, error) {
 	c := changes{here: here != nil, there: there != nil, known: known != nil}
 	if known != nil && here != nil {
 		var err error
-		if c.changedHere, err = changedHere(ctx, here, known); err != nil {
+		if c.changedHere, err = by.changedHere(ctx, here, known); err != nil {
 			return c, err
 		}
 	}
 	if known != nil && there != nil {
 		var err error
-		if c.changedThere, err = changedThere(ctx, there, known); err != nil {
+		if c.changedThere, err = by.changedThere(ctx, there, known); err != nil {
 			return c, err
 		}
 	}
@@ -111,51 +109,10 @@ func compare(ctx context.Context, here, there fs.Object, known *remembered) (cha
 	}
 	if known != nil && !c.changedHere {
 		// Nothing to do, unless only the time moved: then that is worth noting.
-		c.same = !sameTime(ctx, here, here.ModTime(ctx), known.Here)
+		c.same = !sameTimeHere(here.ModTime(ctx), known.Here)
 		return c, nil
 	}
 	var err error
-	c.same, err = same(ctx, here, there)
+	c.same, err = by.same(ctx, here, there)
 	return c, err
-}
-
-func sameTime(ctx context.Context, info fs.ObjectInfo, a, b time.Time) bool {
-	return a.Sub(b).Abs() <= max(fs.GetModifyWindow(ctx, info.Fs()), time.Millisecond)
-}
-
-func changedHere(ctx context.Context, here fs.Object, known *remembered) (bool, error) {
-	if here.Size() != known.Size {
-		return true, nil
-	}
-	if sameTime(ctx, here, here.ModTime(ctx), known.Here) {
-		return false, nil
-	}
-	sum, err := here.Hash(ctx, hash.MD5)
-	return known.MD5 == "" || sum != known.MD5, err
-}
-
-func changedThere(ctx context.Context, there fs.Object, known *remembered) (bool, error) {
-	if there.Size() != known.Size {
-		return true, nil
-	}
-	sum, err := there.Hash(ctx, hash.MD5) // Drive has it ready
-	if err != nil || sum != "" && known.MD5 != "" {
-		return sum != known.MD5, err
-	}
-	return !sameTime(ctx, there, there.ModTime(ctx), known.There), nil
-}
-
-func same(ctx context.Context, here, there fs.Object) (bool, error) {
-	if here.Size() != there.Size() {
-		return false, nil
-	}
-	if sameTime(ctx, here, here.ModTime(ctx), there.ModTime(ctx)) {
-		return true, nil
-	}
-	a, err := there.Hash(ctx, hash.MD5)
-	if err != nil || a == "" {
-		return false, err
-	}
-	b, err := here.Hash(ctx, hash.MD5)
-	return a == b, err
 }

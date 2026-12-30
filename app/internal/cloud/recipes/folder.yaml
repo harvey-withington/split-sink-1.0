@@ -1,0 +1,9 @@
+id: folder
+name: Folder or network share
+about: A folder on a network share, a NAS or a USB drive. If it isn't connected, a sync stops and changes nothing.
+backend: local
+ask:
+  - option: folder
+    label: Folder
+    hint: Such as \\nas\backup or E:\Backup. It has to be there already.
+    kind: folder

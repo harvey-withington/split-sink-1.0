@@ -97,11 +97,11 @@ func (a *App) sendTo(root, folder, dest string) (string, error) {
 	message := map[project.Destination]string{
 		toGit:           "goes to git again, with the rest of the project.",
 		project.Nowhere: "stays on this PC only.",
-		project.Cloud:   fmt.Sprintf("goes to Google Drive (%s) when you click Sync.", account),
+		project.Cloud:   fmt.Sprintf("goes to %s when you click Sync.", a.cloud.Label(account)),
 	}[info.To]
 	switch {
 	case info.To == toGit && len(info.Large) > 0:
-		message += fmt.Sprintf(" It has files over 100 MB, which GitHub doesn't accept: %d.", len(info.Large))
+		message += fmt.Sprintf(" It has files over 100 MB, which GitHub and most other git hosts don't accept: %d.", len(info.Large))
 	case info.To == project.Nowhere && info.Tracked > 0:
 		message += fmt.Sprintf(" Files still in git: %d. To take them out, choose Take out of git….", info.Tracked)
 	}

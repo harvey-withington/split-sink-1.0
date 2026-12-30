@@ -13,6 +13,7 @@ import (
 
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/accounting"
+	"github.com/rclone/rclone/fs/hash"
 	"github.com/rclone/rclone/fs/walk"
 
 	"github.com/harvey-withington/split-sink-1.0/app/internal/conflict"
@@ -32,14 +33,20 @@ type session struct {
 	here, there, incoming fs.Fs
 	oldHere, oldThere     fs.Fs
 
+	by        comparer
+	markerSum string // of a file that keeps an empty folder
+	// stillThere is an error if the place that the files go to isn't there, or
+	// isn't the same one any more.
+	stillThere func() error
+
 	mu     sync.Mutex // for what follows
 	known  memory
 	result Result
 }
 
-func open(ctx context.Context, job Job, there, previous string) (*session, error) {
+func open(ctx context.Context, job Job, there, previous string, stillThere func() error) (*session, error) {
 	file := memoryFile(job.Private, job.Account, job.RemotePath)
-	s := &session{ctx: ctx, aside: withCounters(ctx), job: job, file: file, arriving: strings.TrimSuffix(file, ".json") + ".incoming"}
+	s := &session{ctx: ctx, aside: withCounters(ctx), job: job, file: file, stillThere: stillThere, arriving: strings.TrimSuffix(file, ".json") + ".incoming"}
 	if err := errors.Join(makePrivate(job.Private), os.RemoveAll(s.arriving)); err != nil {
 		return nil, err
 	}
@@ -52,7 +59,13 @@ func open(ctx context.Context, job Job, there, previous string) (*session, error
 		}
 	}
 	var err error
-	s.known, err = loadMemory(s.file)
+	s.by = newComparer(ctx, s.here, s.there)
+	sums, err := hash.StreamTypes(strings.NewReader(keep.Text), hash.NewHashSet(s.by.sum))
+	if err != nil {
+		return nil, err
+	}
+	s.markerSum = sums[s.by.sum]
+	s.known, err = loadMemory(s.file, job.place)
 	return s, err
 }
 
@@ -74,7 +87,7 @@ func (s *session) list(f fs.Fs) (files map[string]fs.Object, found bool, err err
 				return // a Google document, which isn't a file
 			}
 			if other := files[keyOf(o.Remote())]; other != nil {
-				clash = fmt.Errorf("%s and %s have the same name to Windows; rename one of them in Google Drive", other.Remote(), o.Remote())
+				clash = fmt.Errorf("%s and %s have the same name to Windows; rename one of them in the cloud", other.Remote(), o.Remote())
 			}
 			files[keyOf(o.Remote())] = o
 		})
@@ -111,6 +124,12 @@ func (s *session) plan() ([]step, error) {
 	there, foundThere, err := s.list(s.there)
 	if err != nil {
 		return nil, err
+	}
+	if real(there) == 0 {
+		// A share that has just gone looks empty.
+		if err := s.stillThere(); err != nil {
+			return nil, err
+		}
 	}
 	if !foundHere && !foundThere {
 		return nil, ErrNotInDrive
@@ -176,7 +195,7 @@ func (s *session) consider(key string, here, there fs.Object) (step, error) {
 	if k, ok := s.known[key]; ok {
 		known = &k
 	}
-	c, err := compare(s.ctx, here, there, known)
+	c, err := s.by.compare(s.ctx, here, there, known)
 	if isInUse(err) {
 		s.result.InUse = append(s.result.InUse, st.path)
 		return step{}, nil

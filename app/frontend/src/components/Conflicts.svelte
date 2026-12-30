@@ -13,14 +13,15 @@
     /** The routed folder the files are in; "" for those in git. */
     folder: string
     files: Conflict[]
+    /** The other side, in words. */
+    place: string
   }
 
-  let { root, folder, files }: Props = $props()
+  let { root, folder, files, place }: Props = $props()
 
   /** More would slow the window down; "all" is for those. */
   const listed = 100
 
-  const place = $derived(t(folder ? 'place.drive' : 'place.git'))
   const answers = $derived<[Keep, string][]>([
     ['here', t('conflict.keepHere')],
     ['there', t('conflict.keepThere', { place })],
@@ -72,7 +73,7 @@
       {/each}
     </div>
   {/if}
-  <p class="muted">{t(folder ? 'conflict.safeDrive' : 'conflict.safeGit')}</p>
+  <p class="muted">{t(folder ? 'conflict.safeAccount' : 'conflict.safeGit', { place })}</p>
 </div>
 
 <style>

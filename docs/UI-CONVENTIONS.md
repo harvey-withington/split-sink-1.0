@@ -58,8 +58,8 @@ over it. Shared pieces are in `src/components/`:
 | `ProjectGone` | `project`, `problem` | In place of all of a project that was moved, decoupled (no `.split-sink`) or deleted: use its new place, remove it from the list, or repair it. The app never decides which |
 | `FolderTree` | `project`, `accounts`, `active` | Folders load when opened. Only exceptions to git stand out. A folder that isn't on this PC keeps its place, dimmed, and says more when opened: nothing about a folder is shown outside the tree |
 | `Suggestions` | `root`, `suggestions`, `accounts`, `onconnect` | Where folders could go and why, from the app's own look at the files or from an AI tool. Nothing changes until the user accepts, all at once or one by one |
-| `FolderStatus` | `root`, `folder`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone. *Find the folder…* is there only when it may have been renamed on this PC |
-| `Conflicts` | `root`, `folder`, `files` | Files that changed here and in Drive, or in git when `folder` is "": keep this one, that one or both, for one file or all |
+| `FolderStatus` | `root`, `folder`, `accounts`, `missing?` | Progress, problems, conflicts, a folder that lost its files, and files that are in use or still in git. `missing` isn't an error by itself: it is normal after a clone. *Find the folder…* is there only when it may have been renamed on this PC |
+| `Conflicts` | `root`, `folder`, `files`, `place` | Files that changed here and in `place`, or in git when `folder` is "": keep this one, that one or both, for one file or all |
 | `PathActions` | `path`, `tabbable?` | Open in Explorer and Copy path. Goes beside every folder and full or partial path on screen |
 | `CopyButton` | `text`, `kind`, `tabbable?` | Copies a path, a web address or a command, and is a green tick for a moment after. A path gets it from `PathActions` |
 | `PathLine` | `path`, `label?` | A full path on a line of its own, with its `PathActions` |
@@ -74,7 +74,9 @@ over it. Shared pieces are in `src/components/`:
 | `Toasts` | none; driven by `showToast(message, kind)` | Errors stay until dismissed. An open dialog holds its own, or they couldn't be clicked |
 | `StatusMark` | `status` | A symbol and a word, never colour alone |
 | `ProblemText` | `problem` | Words for a problem code from Go |
-| `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects a Google account, or says why it can't |
+| `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects Google Drive or, by its recipe, another service. Says why it can't |
+| `PlaceFields` | `questions`, `answers` (bindable), `disabled` | A field for each question of a recipe, with the recipe's own words |
+| `SharedRecipes` | none | Recipes from others: what each does, and *Allow*. Nothing works before that |
 | `GoogleClient` | `state` | Whether the Google client file is there, and where it goes |
 
 ## Behaviours

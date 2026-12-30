@@ -43,6 +43,8 @@ const (
 	NoIdentity     Code = "noIdentity"    // git doesn't know the user's name
 	NotInDrive     Code = "notInDrive"    // Detail is the account
 	NoDriveFolder  Code = "noDriveFolder" // the project file doesn't name it yet
+	PlaceGone      Code = "placeGone"     // a share or drive isn't connected
+	Recipe         Code = "recipe"        // an account's recipe needs the user
 	Other          Code = "other"
 )
 
@@ -94,7 +96,7 @@ type Project struct {
 	Git       Git       `json:"git"`
 	// Conflicts are the files that changed here and in git's online copy.
 	Conflicts []conflict.File `json:"conflicts"`
-	// TooLarge are the files that were left out of git, as GitHub refuses them.
+	// TooLarge are the files that were left out of git, as git hosts refuse them.
 	TooLarge []string `json:"tooLarge"`
 }
 
@@ -121,6 +123,10 @@ func problemOf(err error) *Problem {
 		code = SignIn
 	case errors.Is(err, cloud.ErrNoGoogleClient):
 		code = NoGoogleClient
+	case errors.Is(err, cloud.ErrPlaceGone):
+		code = PlaceGone
+	case errors.Is(err, cloud.ErrRecipe):
+		code = Recipe
 	case errors.Is(err, gitrepo.ErrIgnoreBlock):
 		code = IgnoreBlock
 	case errors.Is(err, gitrepo.ErrBehind):

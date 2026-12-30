@@ -1,0 +1,26 @@
+id: sftp
+name: SFTP
+about: A server that you reach over SSH.
+backend: sftp
+ask:
+  - option: host
+    label: Server
+    hint: Such as files.example.com
+  - option: port
+    label: Port
+    default: "22"
+  - option: user
+    label: User name
+  - option: pass
+    label: Password
+    hint: Leave empty if you use a key file.
+    kind: secret
+    optional: true
+  - option: key_file
+    label: Key file
+    hint: The full path of a private key, if you use one.
+    optional: true
+  - option: folder
+    label: Folder on the server
+    hint: It has to be there already. Leave empty for the one you start in.
+    optional: true

@@ -9,6 +9,7 @@ import (
 
 	"github.com/wailsapp/wails/v2/pkg/runtime"
 
+	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/gitrepo"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
@@ -55,6 +56,37 @@ func (a *App) CancelConnect() {
 	}
 }
 
+// RecipeList is what this PC can connect to, apart from Google Drive.
+type RecipeList struct {
+	Recipes []cloud.Recipe `json:"recipes"`
+	// Folder is where the user puts recipes from others.
+	Folder string `json:"folder"`
+}
+
+// Recipes lists the services that ConnectPlace can connect.
+func (a *App) Recipes() (RecipeList, error) {
+	folder := a.cloud.RecipesFolder()
+	if err := os.MkdirAll(folder, 0o755); err != nil {
+		return RecipeList{}, err
+	}
+	recipes, err := a.cloud.Recipes()
+	return RecipeList{Recipes: recipes, Folder: folder}, err
+}
+
+// ApproveRecipe allows a recipe from someone else, as it was shown.
+func (a *App) ApproveRecipe(id, hash string) error { return a.cloud.Approve(id, hash) }
+
+// ConnectPlace connects a service by its recipe, with the answers to the recipe's
+// questions, or changes how an account is reached.
+func (a *App) ConnectPlace(nickname, recipe string, answers map[string]string) error {
+	if err := a.cloud.Connect(a.work, nickname, recipe, answers); err != nil {
+		return err
+	}
+	a.refreshMenu()
+	a.changed()
+	return nil
+}
+
 // Disconnect forgets an account's login on this PC.
 func (a *App) Disconnect(nickname string) error {
 	if err := a.cloud.Remove(nickname); err != nil {
@@ -71,14 +103,23 @@ func (a *App) refreshMenu() {
 	if os.Getenv(instance.DataDirVariable) != "" || !a.shell.On(shell.ExplorerMenu) {
 		return
 	}
-	if err := a.shell.SetExplorerMenu(true, a.cloud.Accounts()); err != nil {
+	if err := a.shell.SetExplorerMenu(true, menuAccounts(a.cloud)); err != nil {
 		slog.Error("Explorer menu", "error", err)
 	}
 }
 
+// menuAccounts are the accounts as Explorer's menu shows them.
+func menuAccounts(accounts *cloud.Cloud) []shell.Account {
+	out := []shell.Account{}
+	for _, account := range accounts.Accounts() {
+		out = append(out, shell.Account{Name: account.Name, Label: account.Label()})
+	}
+	return out
+}
+
 // SetFeature turns the Explorer menu or starting with Windows on or off.
 func (a *App) SetFeature(feature shell.Feature, on bool) error {
-	if err := a.shell.Set(feature, on, a.cloud.Accounts()); err != nil {
+	if err := a.shell.Set(feature, on, menuAccounts(a.cloud)); err != nil {
 		return err
 	}
 	a.changed()

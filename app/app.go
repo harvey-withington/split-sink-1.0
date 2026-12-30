@@ -50,7 +50,7 @@ type State struct {
 	GoogleBuiltIn    bool                   `json:"googleBuiltIn"`
 	GoogleProblem    string                 `json:"googleProblem"`
 	GoogleClientPath string                 `json:"googleClientPath"`
-	Accounts         []string               `json:"accounts"`
+	Accounts         []cloud.Account        `json:"accounts"`
 	Projects         []syncer.Project       `json:"projects"`
 	Paused           bool                   `json:"paused"`
 	Features         map[shell.Feature]bool `json:"features"`

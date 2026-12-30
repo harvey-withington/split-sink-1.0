@@ -48,6 +48,10 @@ var places = []struct{ path, folder string }{
 	{`Directory\Background\shell\`, `"%V"`},
 }
 
+// Account is a destination in the menu. Its name goes on the command line, and
+// its label is what the user sees.
+type Account struct{ Name, Label string }
+
 type item struct {
 	key, label, args string
 	separator        bool
@@ -55,13 +59,13 @@ type item struct {
 
 // items is the menu. Explorer draws it, so these strings live here and not in
 // the frontend's locales.
-func items(accounts []string) []item {
+func items(accounts []Account) []item {
 	var menu []item
 	for i, account := range accounts[:min(len(accounts), maxAccounts)] {
-		menu = append(menu, item{key: fmt.Sprintf("1%d", i), label: "Google Drive (" + account + ")", args: "--send-to cloud:" + account})
+		menu = append(menu, item{key: fmt.Sprintf("1%d", i), label: account.Label, args: "--send-to cloud:" + account.Name})
 	}
 	if len(accounts) == 0 {
-		menu = append(menu, item{key: "10", label: "Google Drive…", args: "--sync-to"})
+		menu = append(menu, item{key: "10", label: "Google Drive or elsewhere…", args: "--sync-to"})
 	}
 	return append(menu,
 		item{key: "20", label: "Nowhere, this PC only", args: "--send-to nowhere"},
@@ -102,7 +106,7 @@ func (s *Shell) On(f Feature) bool {
 }
 
 // Set turns a feature on or off. The accounts are for the Explorer menu.
-func (s *Shell) Set(f Feature, on bool, accounts []string) error {
+func (s *Shell) Set(f Feature, on bool, accounts []Account) error {
 	switch f {
 	case ExplorerMenu:
 		return s.SetExplorerMenu(on, accounts)
@@ -114,7 +118,7 @@ func (s *Shell) Set(f Feature, on bool, accounts []string) error {
 
 // SetExplorerMenu puts the menu in Explorer, with the accounts as
 // destinations, or takes it out.
-func (s *Shell) SetExplorerMenu(on bool, accounts []string) error {
+func (s *Shell) SetExplorerMenu(on bool, accounts []Account) error {
 	var errs []error
 	for _, place := range places {
 		for _, key := range append([]string{menuKey}, legacyKeys...) {

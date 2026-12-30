@@ -26,6 +26,10 @@ export type ProblemCode =
   | 'noIdentity'
   | 'notInDrive'
   | 'noDriveFolder'
+  /** A drive or share isn't connected. */
+  | 'placeGone'
+  /** An account's recipe is missing or has changed. */
+  | 'recipe'
   | 'other'
 
 export interface Problem {
@@ -56,7 +60,7 @@ export interface Folder {
   status: Status
   progress: Progress
   inUse: string[]
-  /** Changed here and in Drive. */
+  /** Changed here and in the account it goes to. */
   conflicts: Conflict[]
   /** The side where every file is gone, if the user has to say what next. */
   emptied: '' | 'here' | 'there'
@@ -77,7 +81,7 @@ export interface Project {
   git: '' | 'missing' | 'none' | 'local' | 'online'
   /** Changed here and in git's online copy. */
   conflicts: Conflict[]
-  /** Left out of git, as GitHub refuses them. */
+  /** Left out of git, as git hosts refuse them. */
   tooLarge: string[]
 }
 
@@ -96,7 +100,7 @@ export interface AppState {
   googleBuiltIn: boolean
   googleProblem: string
   googleClientPath: string
-  accounts: string[]
+  accounts: Account[]
   projects: Project[]
   paused: boolean
   features: Record<Feature, boolean>
@@ -106,6 +110,52 @@ export interface AppState {
   aiAccess: boolean
   /** The program that AI tools start; '' if it is missing. */
   commandLine: string
+}
+
+/** Somewhere that folders can go. */
+export interface Account {
+  /** The nickname. */
+  name: string
+  /** The id of the recipe it was connected with; 'google' for Google Drive. */
+  recipe: string
+  /** The service in words. */
+  service: string
+  /** The folder, server or bucket; '' for Google Drive. */
+  where: string
+}
+
+/** Something to ask for a new account. */
+export interface Question {
+  option: string
+  label: string
+  hint: string
+  kind: '' | 'secret' | 'folder' | 'choice' | 'check'
+  default: string
+  optional: boolean
+  choices: string[] | null
+}
+
+/** How to connect to a service. */
+export interface Recipe {
+  id: string
+  name: string
+  about: string
+  backend: string
+  options: Record<string, string> | null
+  ask: Question[] | null
+  /** It came with the app. Others need the user's approval. */
+  builtIn: boolean
+  approved: boolean
+  hash: string
+  file: string
+  /** Why it can't be used, or ''. */
+  problem: string
+}
+
+export interface RecipeList {
+  recipes: Recipe[]
+  /** Where the user puts recipes from others. */
+  folder: string
 }
 
 /** A destination for a folder, with the reason. */
@@ -198,6 +248,9 @@ export interface AppBindings {
   State(): Promise<AppState>
   Connect(nickname: string): Promise<void>
   CancelConnect(): Promise<void>
+  Recipes(): Promise<RecipeList>
+  ApproveRecipe(id: string, hash: string): Promise<void>
+  ConnectPlace(nickname: string, recipe: string, answers: Record<string, string>): Promise<void>
   Disconnect(nickname: string): Promise<void>
   SetFeature(feature: Feature, on: boolean): Promise<void>
   GetGitIdentity(): Promise<GitIdentity>

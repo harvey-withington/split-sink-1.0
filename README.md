@@ -116,6 +116,37 @@ Drive only shows the app files that were uploaded with it.
 | `docs/` | UI conventions and decision records |
 | `scripts/` | Build and dev helpers |
 
+## Recipes
+
+Settings, Accounts connects Google Drive, S3 and everything like it, SFTP, WebDAV, FTP, and
+a folder on a NAS or USB drive. Each but Google Drive is a **recipe**, a small file
+that says how to connect. The ones that come with the app are in
+[`app/internal/cloud/recipes`](app/internal/cloud/recipes). To add a service, copy one,
+give it another `id`, put it in the folder that Settings shows and allow it there.
+Recipes that others can use are welcome as pull requests.
+
+```yaml
+id: acme
+name: Acme storage
+about: Storage in Example City.
+backend: s3                 # or sftp, webdav, ftp, local
+options:                    # settings of rclone's backend that are always the same
+  provider: Other
+  endpoint: https://s3.acme.example
+ask:                        # and those the user fills in
+  - option: folder          # where the files go; every recipe asks for it
+    label: Bucket
+  - option: access_key_id
+    label: Access key ID
+    kind: secret            # or folder, choice (with choices), check; plain text without
+  - option: secret_access_key
+    label: Secret access key
+    kind: secret
+```
+
+A recipe can't run anything, and only sets what
+[`recipe.go`](app/internal/cloud/recipe.go) lists.
+
 ## Privacy
 
 Split Sink has no server and collects nothing. See the [privacy policy](PRIVACY.md).
