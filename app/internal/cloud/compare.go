@@ -3,6 +3,7 @@ package cloud
 import (
 	"cmp"
 	"context"
+	"errors"
 	"io"
 	"time"
 
@@ -90,6 +91,26 @@ func (c comparer) changedThere(ctx context.Context, there fs.Object, known *reme
 		}
 	}
 	return !sameTime(), nil
+}
+
+// unchangedThere checks that a file there is as it was when it was compared. Some
+// servers give its time in seconds at one moment and more exactly at another, so
+// a checksum counts for more.
+func (c comparer) unchangedThere(ctx context.Context, there fs.Fs, before fs.Object) error {
+	err := unchanged(ctx, there, before, c.window)
+	if !c.ready || !errors.Is(err, errMeanwhile) {
+		return err
+	}
+	now, lost := there.NewObject(ctx, before.Remote())
+	if lost != nil || now.Size() != before.Size() {
+		return err
+	}
+	a, errA := now.Hash(ctx, c.sum)
+	b, errB := before.Hash(ctx, c.sum)
+	if errA != nil || errB != nil || a == "" || a != b {
+		return err
+	}
+	return nil
 }
 
 // same reports whether the two sides have the same content. Without a checksum

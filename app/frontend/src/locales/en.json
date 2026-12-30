@@ -314,5 +314,20 @@
   "tree.inside.other": "{count} folders inside are set",
   "tree.insideHint": "To choose for this whole folder, set the folders inside it back to the default first.",
   "tree.label": "Folders in {name}",
-  "tree.missing": "Not on this PC"
+  "tree.missing": "Not on this PC",
+  "vscode.clickToSync": "Click to sync",
+  "vscode.didNotStart": "Split Sink didn't start in time.",
+  "vscode.lastSync": "Last synced {time}",
+  "vscode.noAccounts": "To send it to Google Drive or elsewhere, connect an account in Split Sink first",
+  "vscode.now": "now",
+  "vscode.open": "Open Split Sink",
+  "vscode.paused": "Syncing is paused in Split Sink.",
+  "vscode.saveAndSync": "Save and sync",
+  "vscode.stopped": "Split Sink isn't running. Click to start it.",
+  "vscode.syncPrompt": "Sync also saves every change in git, staged or not, and pushes it.",
+  "vscode.syncUnsaved": "Sync without them",
+  "vscode.unlisted": "This is a Split Sink project that this PC doesn't sync yet.",
+  "vscode.unsaved.one": "{count} file in this project isn't saved yet.",
+  "vscode.unsaved.other": "{count} files in this project aren't saved yet.",
+  "vscode.whichProject": "Which project?"
 }

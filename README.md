@@ -115,6 +115,7 @@ Drive only shows the app files that were uploaded with it.
 | Folder | What |
 |---|---|
 | `app/` | The app: Go and Wails, with a Svelte window in `app/frontend/` |
+| `vscode/` | The VS Code extension, which asks the running app. `npm run extension` packs it into `dist/` |
 | `website/` | The landing page, published to GitHub Pages by `.github/workflows/deploy-pages.yml` |
 | `icon/` | The icon's two drawings, for large and small sizes |
 | `docs/` | UI conventions and decision records |

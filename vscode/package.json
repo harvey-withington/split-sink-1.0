@@ -1,0 +1,193 @@
+{
+  "name": "split-sink",
+  "displayName": "Split Sink",
+  "description": "%description%",
+  "version": "0.1.0",
+  "publisher": "good-egg-software",
+  "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/harvey-withington/split-sink-1.0.git",
+    "directory": "vscode"
+  },
+  "icon": "media/icon.png",
+  "categories": ["Other"],
+  "keywords": ["sync", "google drive", "s3", "git", "folders"],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "os": ["win32"],
+  "extensionKind": ["ui"],
+  "main": "./out/extension.js",
+  "activationEvents": ["onStartupFinished"],
+  "capabilities": {
+    "virtualWorkspaces": false,
+    "untrustedWorkspaces": {
+      "supported": true
+    }
+  },
+  "contributes": {
+    "configuration": {
+      "title": "Split Sink",
+      "properties": {
+        "splitSink.app": {
+          "type": "string",
+          "default": "",
+          "scope": "machine",
+          "markdownDescription": "%setting.app%"
+        }
+      }
+    },
+    "viewsContainers": {
+      "activitybar": [
+        {
+          "id": "splitSink",
+          "title": "Split Sink",
+          "icon": "media/view.svg"
+        }
+      ]
+    },
+    "views": {
+      "splitSink": [
+        {
+          "id": "splitSink.folders",
+          "name": "%view.folders%"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.missing%",
+        "when": "splitSink.now == missing"
+      },
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.stopped%",
+        "when": "splitSink.now == stopped"
+      },
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.refused%",
+        "when": "splitSink.now == refused"
+      },
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.noFolder%",
+        "when": "splitSink.now == noFolder"
+      },
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.none%",
+        "when": "splitSink.now == none"
+      },
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.unlisted%",
+        "when": "splitSink.now == unlisted"
+      }
+    ],
+    "commands": [
+      {
+        "command": "splitSink.sync",
+        "title": "%command.sync%",
+        "category": "Split Sink",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "splitSink.open",
+        "title": "%command.open%",
+        "category": "Split Sink",
+        "icon": "$(link-external)"
+      },
+      {
+        "command": "splitSink.choose",
+        "title": "%command.choose%",
+        "category": "Split Sink",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "splitSink.add",
+        "title": "%command.add%",
+        "category": "Split Sink"
+      },
+      {
+        "command": "splitSink.start",
+        "title": "%command.start%",
+        "category": "Split Sink"
+      },
+      {
+        "command": "splitSink.download",
+        "title": "%command.download%",
+        "category": "Split Sink"
+      }
+    ],
+    "menus": {
+      "commandPalette": [
+        {
+          "command": "splitSink.choose",
+          "when": "false"
+        },
+        {
+          "command": "splitSink.sync",
+          "when": "splitSink.now == project"
+        },
+        {
+          "command": "splitSink.add",
+          "when": "splitSink.now == none || splitSink.now == unlisted"
+        },
+        {
+          "command": "splitSink.start",
+          "when": "splitSink.now == stopped"
+        }
+      ],
+      "view/title": [
+        {
+          "command": "splitSink.sync",
+          "when": "view == splitSink.folders && splitSink.now == project",
+          "group": "navigation@1"
+        },
+        {
+          "command": "splitSink.open",
+          "when": "view == splitSink.folders",
+          "group": "navigation@2"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "splitSink.choose",
+          "when": "view == splitSink.folders && viewItem == folder",
+          "group": "inline"
+        },
+        {
+          "command": "splitSink.choose",
+          "when": "view == splitSink.folders && viewItem == folder"
+        },
+        {
+          "command": "splitSink.sync",
+          "when": "view == splitSink.folders && viewItem == project",
+          "group": "inline@1"
+        },
+        {
+          "command": "splitSink.open",
+          "when": "view == splitSink.folders && viewItem == project",
+          "group": "inline@2"
+        }
+      ]
+    }
+  },
+  "scripts": {
+    "check": "tsc --noEmit -p .",
+    "test:run": "node test/run.mjs",
+    "build": "node build.mjs",
+    "package": "node build.mjs && vsce package --no-dependencies --out ../dist/split-sink-vscode.vsix"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "~1.90.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.25.0",
+    "typescript": "^5.6.0"
+  }
+}

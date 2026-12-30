@@ -20,6 +20,12 @@ node_modules/
 .svelte-kit/
 .vite/
 
+# The VS Code extension (build.mjs copies these)
+/vscode/out/
+/vscode/LICENSE
+/vscode/media/icon.png
+*.vsix
+
 # Wails (generated bindings and build scratch)
 **/frontend/wailsjs/
 **/frontend/package.json.md5

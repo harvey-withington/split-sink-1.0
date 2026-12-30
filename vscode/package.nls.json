@@ -1,0 +1,17 @@
+{
+  "description": "See where each folder of your project goes, and sync it without leaving VS Code. Needs the Split Sink app.",
+  "setting.app": "The full path of the Split Sink app, if it isn't where the installer puts it, such as `D:\\Tools\\SplitSink\\SplitSink.exe`. Leave empty to find it.",
+  "view.folders": "Folders",
+  "command.sync": "Sync…",
+  "command.open": "Open the Split Sink app",
+  "command.choose": "Choose where it goes…",
+  "command.add": "Add this project",
+  "command.start": "Start Split Sink",
+  "command.download": "Get Split Sink",
+  "welcome.missing": "Split Sink keeps your project's folders in sync: small files through git, big ones through Google Drive and others.\n\nThe app isn't on this PC, or not where the installer puts it.\n[Get Split Sink](command:splitSink.download)\n[Say where it is](command:workbench.action.openSettings?%5B%22splitSink.app%22%5D)",
+  "welcome.stopped": "Split Sink isn't running.\n[Start it](command:splitSink.start)",
+  "welcome.refused": "This extension and the Split Sink app are of different ages. Update both.\n[Get Split Sink](command:splitSink.download)",
+  "welcome.noFolder": "Open a project folder to see where its folders go.",
+  "welcome.none": "This folder isn't a Split Sink project yet. Added to Split Sink, everything in it goes to git, and you choose the folders that go elsewhere.\n[Add this project](command:splitSink.add)",
+  "welcome.unlisted": "This is a Split Sink project that this PC doesn't sync yet.\n[Add this project](command:splitSink.add)"
+}

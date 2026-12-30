@@ -167,7 +167,7 @@ func (s *session) upload(ctx context.Context, st step) error {
 	}
 	name := st.path
 	if st.there != nil {
-		if err := unchanged(ctx, s.there, st.there, s.by.window); err != nil {
+		if err := s.by.unchangedThere(ctx, s.there, st.there); err != nil {
 			return err
 		}
 		name = st.there.Remote()
@@ -251,7 +251,7 @@ func (s *session) deleteThere(st step) error {
 	if err := absent(s.aside, s.here, st.path); err != nil {
 		return err
 	}
-	if err := unchanged(s.aside, s.there, st.there, s.by.window); err != nil {
+	if err := s.by.unchangedThere(s.aside, s.there, st.there); err != nil {
 		return err
 	}
 	// Its folder stays, even if it is empty now: it may hold files that aren't

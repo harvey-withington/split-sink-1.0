@@ -1,0 +1,7 @@
+**
+!out/extension.js
+!media/**
+!package.json
+!package.nls.json
+!README.md
+!LICENSE
