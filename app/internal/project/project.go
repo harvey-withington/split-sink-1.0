@@ -88,7 +88,7 @@ func Load(root string) (*Project, error) {
 	if err != nil {
 		return nil, err
 	}
-	p, err := parse(raw)
+	p, err := Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", file(root), err)
 	}
@@ -96,7 +96,7 @@ func Load(root string) (*Project, error) {
 	return p, nil
 }
 
-func parse(raw []byte) (*Project, error) {
+func Parse(raw []byte) (*Project, error) {
 	p := &Project{}
 	raw = bytes.TrimPrefix(raw, []byte("\ufeff")) // Notepad may add one
 	if err := json.Unmarshal(raw, &p.raw); err != nil {
@@ -192,7 +192,7 @@ func (p *Project) Save() error {
 // Restore puts back the project file at root from the Text it had. It never
 // replaces one, or makes the project's folder.
 func Restore(root, text string) error {
-	if _, err := parse([]byte(text)); err != nil {
+	if _, err := Parse([]byte(text)); err != nil {
 		return err
 	}
 	if _, err := os.Stat(root); err != nil {

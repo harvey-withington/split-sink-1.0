@@ -71,7 +71,7 @@ require (
 	github.com/google/s2a-go v0.1.11 // indirect
 	github.com/googleapis/enterprise-certificate-proxy v0.3.23 // indirect
 	github.com/googleapis/gax-go/v2 v2.26.2 // indirect
-	github.com/harvey-withington/folder-templates-2.0/engine v0.0.0-20261228041016-a67db4929951 // indirect
+	github.com/harvey-withington/folder-templates-2.0/engine v0.0.0-20261228041016-a67db4929951
 	github.com/hashicorp/go-cleanhttp v0.5.2 // indirect
 	github.com/hashicorp/go-retryablehttp v0.7.8 // indirect
 	github.com/hashicorp/golang-lru/v2 v2.0.7 // indirect

@@ -129,7 +129,7 @@ func TestRefusedFiles(t *testing.T) {
 		"mixed in Drive":        `{"version":1,"routes":[{"path":"a","to":"cloud","account":"x","remotePath":"r"},{"path":"b","to":"cloud","account":"x","remotePath":"r/s"}]}`,
 	} {
 		t.Run(name, func(t *testing.T) {
-			if p, err := parse([]byte(content)); err == nil {
+			if p, err := Parse([]byte(content)); err == nil {
 				t.Errorf("accepted: %+v", p.Routes)
 			}
 		})

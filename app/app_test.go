@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -195,5 +196,46 @@ func TestResult(t *testing.T) {
 		if message, problem := result(syncer.Project{Status: status}); message == "" || problem != wantProblem {
 			t.Errorf("%s: %q %v", status, message, problem)
 		}
+	}
+}
+
+func TestAddFromTemplate(t *testing.T) {
+	a := newTestApp(t)
+	dir, parent := filepath.Join(t.TempDir(), "{name}"), t.TempDir()
+	for file, text := range map[string]string{
+		".ft/template.json":        `{"name":"Film","parameters":[{"name":"name","prompt":"Name","replaceInFileNames":true}]}`,
+		".split-sink/project.json": `{"version":1,"routes":[{"path":"assets","to":"cloud","account":"theirs"},{"path":"cache","to":"nowhere"}]}`,
+		"assets/first.txt":         "first",
+	} {
+		path := filepath.Join(dir, filepath.FromSlash(file))
+		if err := errors.Join(os.MkdirAll(filepath.Dir(path), 0o755), os.WriteFile(path, []byte(text), 0o644)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if form, err := a.Template(parent); form != nil || err != nil {
+		t.Errorf("a plain folder: %+v %v", form, err)
+	}
+	if form, err := a.Template(dir); err != nil || form.Name != "Film" {
+		t.Errorf("%+v %v", form, err)
+	}
+	answers := map[string]string{"name": "ferry"}
+	want := filepath.Join(parent, "ferry")
+	plan, err := a.PlanTemplate(dir, parent, answers)
+	if err != nil || plan.Exists || plan.Project != want || !reflect.DeepEqual(plan.Missing, []string{"theirs"}) {
+		t.Errorf("%+v %v", plan, err)
+	}
+	root, err := a.AddFromTemplate(dir, parent, answers, map[string]string{"theirs": "mine"})
+	if err != nil || root != want {
+		t.Fatal(root, err)
+	}
+	p, err := project.Load(root)
+	if err != nil || len(p.Routes) != 2 || p.Routes[0].Account != "mine" || p.Routes[1].To != project.Nowhere {
+		t.Errorf("%+v %v", p, err)
+	}
+	if list := a.syncer.Projects(); len(list) != 1 || list[0].Root != want {
+		t.Errorf("%+v", list)
+	}
+	if plan, err := a.PlanTemplate(dir, parent, answers); err != nil || !plan.Exists {
+		t.Errorf("again: %+v %v", plan, err)
 	}
 }

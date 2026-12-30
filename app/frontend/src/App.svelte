@@ -91,7 +91,7 @@
         {/key}
       {:else if view.name === 'add'}
         {#key view.folder}
-          <AddView initial={view.folder} ondone={openProject} oncancel={openProjects} />
+          <AddView initial={view.folder} accounts={current.accounts} ondone={openProject} oncancel={openProjects} />
         {/key}
       {:else if view.name === 'notice'}
         <NoticeView request={view.request} onsyncto={syncTo} ondone={openProject} oncancel={openProjects} />

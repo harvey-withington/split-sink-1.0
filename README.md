@@ -40,6 +40,10 @@ Download the newest version from
    project to send it to Google Drive or nowhere.
 4. Choose **Sync now**, and do that again whenever you like.
 
+If you choose a [Folder Templates](https://github.com/harvey-withington/folder-templates-2.0)
+template in **Add a project…**, it asks the template's questions and makes a new project
+from it.
+
 The window does the same, with all your projects and their folders in one place.
 
 ### What Sync does

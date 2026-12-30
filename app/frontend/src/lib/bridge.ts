@@ -158,6 +158,37 @@ export interface RecipeList {
   folder: string
 }
 
+/** Something to ask for a new project. */
+export interface TemplateQuestion {
+  name: string
+  label: string
+  placeholder: string
+  default: string
+  /** It is for the name of a file or folder. */
+  required: boolean
+}
+
+/** A Folder Templates template. */
+export interface Template {
+  name: string
+  description: string
+  questions: TemplateQuestion[]
+  /** Where it says its projects go. */
+  parent: string
+}
+
+/** What a template would make. */
+export interface TemplatePlan {
+  folder: string
+  /** The folder that is synced: `folder`, or a version's folder in it. */
+  project: string
+  files: number
+  accounts: string[]
+  exists: boolean
+  /** Accounts that this PC doesn't have. */
+  missing: string[]
+}
+
 /** A destination for a folder, with the reason. */
 export interface Suggestion {
   path: string
@@ -260,6 +291,16 @@ export interface AppBindings {
   ShowInExplorer(path: string): Promise<void>
   CopyText(text: string): Promise<void>
   AddProject(folder: string): Promise<string>
+  /** What to ask for the template in this folder; null if it isn't one. */
+  Template(folder: string): Promise<Template | null>
+  PlanTemplate(folder: string, parent: string, answers: Record<string, string>): Promise<TemplatePlan>
+  /** `accounts` are the ones to use in place of others. */
+  AddFromTemplate(
+    folder: string,
+    parent: string,
+    answers: Record<string, string>,
+    accounts: Record<string, string>,
+  ): Promise<string>
   /** Notices that a project was moved or decoupled, or is back. */
   Recheck(root: string): Promise<void>
   /** Puts back the project file that is gone, as it last was. */

@@ -20,6 +20,7 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
 - Only `cloud` imports rclone, at a pinned version, with the Drive and local
   backends and those that recipes can use (`docs/decisions/0001-rclone-as-a-library.md`,
   `0005-places-and-recipes.md`). A new backend has to pass `services_test.go`.
+- Only `template` imports the Folder Templates engine.
 - A login goes to Windows Credential Manager and nowhere else: never a file, a
   log or an error message. Nothing in a project folder holds an account's
   address.

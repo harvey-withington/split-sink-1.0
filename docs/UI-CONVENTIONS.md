@@ -75,6 +75,7 @@ over it. Shared pieces are in `src/components/`:
 | `StatusMark` | `status` | A symbol and a word, never colour alone |
 | `ProblemText` | `problem` | Words for a problem code from Go |
 | `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects Google Drive or, by its recipe, another service. Says why it can't |
+| `TemplateForm` | `folder`, `template`, `accounts`, `ondone`, `oncancel` | Makes a project from a template. Says which folder it will be before anything is made |
 | `PlaceFields` | `questions`, `answers` (bindable), `disabled` | A field for each question of a recipe, with the recipe's own words |
 | `SharedRecipes` | none | Recipes from others: what each does, and *Allow*. Nothing works before that |
 | `GoogleClient` | `state` | Whether the Google client file is there, and where it goes |
@@ -95,7 +96,8 @@ project it is about, and says what was done in a toast. The end of a sync is als
 told in a notification, as the window may be behind others by then.
 
 *Add a project…* is one form, `views/AddView`, wherever it is opened from: a folder
-and, if the project is online already, its address. Explorer fills in the folder.
+and, if the project is online already, its address. Explorer fills in the folder. If the
+folder is a Folder Templates template, the template's form takes the place of the address.
 
 The user sets a project up once, and then only needs Sync. Don't add a button for a
 step that Sync could take by itself; add a question only where a wrong guess could

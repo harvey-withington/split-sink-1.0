@@ -2,7 +2,7 @@ import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import App from './App.svelte'
-import type { Account, AppBindings, AppState, Folder, FolderInfo, Project, Recipe, Request, Subfolder, Suggestion } from './lib/bridge'
+import type { Account, AppBindings, AppState, Folder, FolderInfo, Project, Recipe, Request, Subfolder, Suggestion, TemplatePlan } from './lib/bridge'
 import { formatBytes, formatTime } from './lib/format'
 import { toasts } from './lib/ui.svelte'
 
@@ -71,6 +71,8 @@ const plain: FolderInfo = {
 
 const request = (kind: Request['kind'], path: string, detail = ''): Request => ({ id: 1, kind, path, detail })
 
+const plan: TemplatePlan = { folder: 'D:\\ferry', project: 'D:\\ferry\\ferry-1.0', files: 2, accounts: ['theirs'], exists: false, missing: ['theirs'] }
+
 const folders: Record<string, Subfolder[]> = {
   '': [
     { path: 'assets', name: 'assets', hasFolders: true },
@@ -101,6 +103,9 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     ShowInExplorer: done(),
     CopyText: done(),
     AddProject: vi.fn(async (folder: string) => folder),
+    Template: vi.fn(async () => null),
+    PlanTemplate: vi.fn(async () => plan),
+    AddFromTemplate: vi.fn(async () => root),
     Recheck: done(),
     Repair: done(),
     Subfolders: vi.fn(async (_root: string, path: string) => folders[path] ?? []),
@@ -700,4 +705,47 @@ test('a recipe from someone else shows what it does and has to be allowed', asyn
   expect(screen.getByText(/it has no name/)).toBeInTheDocument()
   await user.click(await button('Allow the recipe Theirs'))
   expect(go.ApproveRecipe).toHaveBeenCalledWith('server', 'abc')
+})
+
+test('a template makes a new project, with an account that this PC has', async () => {
+  const user = userEvent.setup()
+  const go = start(base, {
+    PickFolder: vi.fn(async () => 'D:\\_template'),
+    Template: vi.fn(async () => ({
+      name: 'Film',
+      description: 'A film project',
+      questions: [
+        { name: 'projectName', label: 'Project name', placeholder: '', default: '', required: true },
+        { name: 'version', label: 'Version', placeholder: '', default: '1.0', required: true },
+      ],
+      parent: 'D:\\',
+    })),
+  })
+  await user.click(await button('Add a project…'))
+  await user.click(await button('Choose…'))
+  expect(await screen.findByRole('form', { name: 'New project from Film' })).toBeInTheDocument()
+  expect(await button('Make the project')).toBeDisabled()
+  expect(go.PlanTemplate).not.toHaveBeenCalled()
+  await user.type(screen.getByLabelText('Project name'), 'ferry')
+  expect(await screen.findByText('D:\\ferry\\ferry-1.0')).toBeVisible()
+  await user.selectOptions(screen.getByLabelText(/sends folders to theirs/), 'Google Drive (personal)')
+  await user.click(await button('Make the project'))
+  expect(go.AddFromTemplate).toHaveBeenCalledWith('D:\\_template', 'D:\\', { projectName: 'ferry', version: '1.0' }, { theirs: 'personal' })
+  await waitFor(() => expect(go.Suggest).toHaveBeenCalledWith(root))
+})
+
+test('a template folder can still be added as it is', async () => {
+  const user = userEvent.setup()
+  const go = start(base, {
+    PickFolder: vi.fn(async () => 'D:\\_template'),
+    Template: vi.fn(async () => ({ name: 'Film', description: '', questions: [], parent: 'D:\\' })),
+    PlanTemplate: vi.fn(async () => ({ ...plan, exists: true, missing: [] })),
+  })
+  await user.click(await button('Add a project…'))
+  await user.click(await button('Choose…'))
+  expect(await screen.findByText(/This project is there already/)).toBeVisible()
+  expect(await button('Make the project')).toBeDisabled()
+  await user.click(await button('Add the template folder itself instead'))
+  await user.click(await button('Add'))
+  expect(go.AddProject).toHaveBeenCalledWith('D:\\_template')
 })
