@@ -2,13 +2,13 @@ import { render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import App from './App.svelte'
-import type { Account, AppBindings, AppState, Folder, FolderInfo, Project, Recipe, Request, Subfolder, Suggestion, TemplatePlan } from './lib/bridge'
+import type { Account, AppBindings, AppState, Folder, FolderInfo, Project, Recipe, Request, Service, Subfolder, Suggestion, TemplatePlan } from './lib/bridge'
 import { formatBytes, formatTime } from './lib/format'
 import { toasts } from './lib/ui.svelte'
 
 const root = 'D:\\video'
 
-const drive: Account = { name: 'personal', recipe: 'google', service: 'Google Drive', where: '' }
+const drive: Account = { name: 'personal', recipe: 'google', service: 'Google Drive', variant: '', where: '' }
 
 const assets: Folder = {
   path: 'assets',
@@ -51,6 +51,12 @@ const base: AppState = {
   aiAccess: false,
   commandLine: 'C:\\app\\split-sink.exe',
 }
+
+const services: Service[] = [
+  { id: 'google', variant: '', name: 'Google Drive', status: 'works', date: '2026-12-31' },
+  { id: 's3', variant: 'AWS', name: 'S3', status: 'untested', date: '' },
+  { id: 's3', variant: 'Wasabi', name: 'S3', status: 'issues', date: '2026-12-30' },
+]
 
 const plain: FolderInfo = {
   folder: 'D:\\video\\assets',
@@ -95,6 +101,9 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     ApproveRecipe: done(),
     ConnectPlace: done(),
     Disconnect: done(),
+    Services: vi.fn(async () => services),
+    RefreshServices: vi.fn(async () => services),
+    ReportService: done(),
     SetFeature: done(),
     GetGitIdentity: vi.fn(async () => ({ gitMissing: false, name: 'Ann', email: 'ann@example.com' })),
     SetGitIdentity: done(),
@@ -686,7 +695,7 @@ test('an account on another service is connected with the answers to its questio
   await user.type(screen.getByLabelText('Password'), 'secret')
   await user.click(screen.getByLabelText('Encrypt'))
   await user.click(await button('Browse…'))
-  vi.mocked(go.State).mockResolvedValue({ ...base, accounts: [drive, { name: 'home', recipe: 'server', service: 'My server', where: 'https://home.example' }] })
+  vi.mocked(go.State).mockResolvedValue({ ...base, accounts: [drive, { name: 'home', recipe: 'server', service: 'My server', variant: '', where: 'https://home.example' }] })
   await user.click(await button('Connect'))
   expect(go.ConnectPlace).toHaveBeenCalledWith('home', 'server', { url: 'https://home.example', pass: 'secret', tls: 'false', folder: 'E:\\Backup' })
   await waitFor(() => expect(screen.getByLabelText('Password')).toHaveValue('')) // it doesn't stay in the window
@@ -705,6 +714,29 @@ test('a recipe from someone else shows what it does and has to be allowed', asyn
   expect(screen.getByText(/it has no name/)).toBeInTheDocument()
   await user.click(await button('Allow the recipe Theirs'))
   expect(go.ApproveRecipe).toHaveBeenCalledWith('server', 'abc')
+})
+
+test('a service says whether anybody has got it to work, and the user can too', async () => {
+  const user = userEvent.setup()
+  const s3: Recipe = {
+    ...recipe,
+    id: 's3',
+    name: 'S3',
+    ask: [{ option: 'provider', label: 'Service', hint: '', kind: 'choice', default: 'AWS', optional: false, choices: ['AWS', 'Wasabi'] }],
+  }
+  const go = start(base, { Recipes: vi.fn(async () => ({ recipes: [s3], folder: '' })) })
+  await user.click(await button('Settings'))
+  await user.click(await screen.findByRole('tab', { name: 'Accounts' }))
+  expect(await screen.findAllByText('Works, reported Dec 31, 2026')).toHaveLength(2) // the account's, and the form's
+  await user.selectOptions(await screen.findByLabelText('Where'), 'S3')
+  expect(screen.getByText('Untested: nobody has said yet whether it works')).toBeInTheDocument()
+  await user.selectOptions(screen.getByLabelText('Service'), 'Wasabi')
+  expect(screen.getByText('Has issues, reported Dec 30, 2026')).toBeInTheDocument()
+  await user.click(await button('Google Drive worked'))
+  expect(go.ReportService).toHaveBeenCalledWith('google', '', true)
+  await user.click(await button('Tested services'))
+  await user.click(await button('S3: AWS has issues'))
+  expect(go.ReportService).toHaveBeenCalledWith('s3', 'AWS', false)
 })
 
 test('a template makes a new project, with an account that this PC has', async () => {

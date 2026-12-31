@@ -77,6 +77,8 @@ over it. Shared pieces are in `src/components/`:
 | `ConnectForm` | `state`, `suggested?`, `onconnected?` | Connects Google Drive or, by its recipe, another service. Says why it can't |
 | `TemplateForm` | `folder`, `template`, `accounts`, `ondone`, `oncancel` | Makes a project from a template. Says which folder it will be before anything is made |
 | `PlaceFields` | `questions`, `answers` (bindable), `disabled` | A field for each question of a recipe, with the recipe's own words |
+| `ServiceTried` | `service`, `variant`, `ask?` | Whether anybody has reported that a service works; `ask` adds *It worked* and *It has issues*, which open a filled-in form on GitHub. Nothing for a recipe from others |
+| `ServiceList` | none | Every service with its `ServiceTried` |
 | `SharedRecipes` | none | Recipes from others: what each does, and *Allow*. Nothing works before that |
 | `GoogleClient` | `state` | Whether the Google client file is there, and where it goes |
 

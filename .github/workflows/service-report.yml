@@ -1,0 +1,70 @@
+# Turns an issue from the form service.yml into a change to the list of reports, for
+# a maintainer to merge. The issue's text is read as data; nothing in it is run.
+name: Service report
+
+on:
+  issues:
+    types: [opened, edited]
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: service-report-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  report:
+    if: github.event.issue.state == 'open' && contains(github.event.issue.body, '### Did it work?')
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      NUMBER: ${{ github.event.issue.number }}
+      BRANCH: report/issue-${{ github.event.issue.number }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.26'
+          cache: false
+
+      - name: Add the report
+        id: add
+        working-directory: app
+        env:
+          BODY: ${{ github.event.issue.body }}
+          AUTHOR: ${{ github.event.issue.user.login }}
+        run: |
+          printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
+          if go run ./cmd/report "$RUNNER_TEMP/body.md" "$AUTHOR" "$NUMBER" > "$RUNNER_TEMP/title.txt" 2> "$RUNNER_TEMP/error.txt"; then
+            echo "added=true" >> "$GITHUB_OUTPUT"
+          else
+            {
+              echo "Thanks for the report. It can't be added to the list yet:"
+              echo
+              grep -v -E '^(go: |exit status)' "$RUNNER_TEMP/error.txt" | sed 's/^/    /' || true
+              echo
+              echo "Edit the issue to change that, and it is looked at again."
+            } > "$RUNNER_TEMP/comment.md"
+            gh issue comment "$NUMBER" --body-file "$RUNNER_TEMP/comment.md"
+          fi
+
+      # GitHub only lets a workflow open a pull request if the repository's settings
+      # allow it. If not, the issue gets a link that opens it.
+      - name: Offer the change
+        if: steps.add.outputs.added == 'true'
+        run: |
+          title="docs: $(cat "$RUNNER_TEMP/title.txt"), says #$NUMBER"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          git commit -am "$title"
+          git push --force origin "$BRANCH"
+          if [ -n "$(gh pr list --head "$BRANCH" --json number --jq '.[].number')" ]; then
+            gh pr edit "$BRANCH" --title "$title"
+          elif ! gh pr create --head "$BRANCH" --title "$title" --body "Closes #$NUMBER"; then
+            gh issue comment "$NUMBER" --body "Thanks for the report. A maintainer can add it to the list [here]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/compare/$BRANCH?expand=1)."
+          fi

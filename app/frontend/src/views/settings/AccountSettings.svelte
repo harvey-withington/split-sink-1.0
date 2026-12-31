@@ -1,6 +1,8 @@
 <script lang="ts">
   import ConnectForm from '../../components/ConnectForm.svelte'
   import GoogleClient from '../../components/GoogleClient.svelte'
+  import ServiceList from '../../components/ServiceList.svelte'
+  import ServiceTried from '../../components/ServiceTried.svelte'
   import SharedRecipes from '../../components/SharedRecipes.svelte'
   import SettingsFold from '../../components/SettingsFold.svelte'
   import { labelOf } from '../../lib/accounts'
@@ -38,14 +40,17 @@
   warn={none}
 >
   {#each current.accounts as account (account.name)}
-    <div class="row between account">
-      <span class="what">
-        <strong>{account.name}</strong>
-        <span class="muted">{[account.service, account.where].filter(Boolean).join(' · ')}</span>
-      </span>
-      <button aria-label={t('account.disconnectLabel', { name: account.name })} onclick={() => disconnect(account)}>
-        {t('account.disconnect')}
-      </button>
+    <div class="account">
+      <div class="row between">
+        <span class="what">
+          <strong>{account.name}</strong>
+          <span class="muted">{[account.service, account.where].filter(Boolean).join(' · ')}</span>
+        </span>
+        <button aria-label={t('account.disconnectLabel', { name: account.name })} onclick={() => disconnect(account)}>
+          {t('account.disconnect')}
+        </button>
+      </div>
+      <ServiceTried service={account.recipe} variant={account.variant} ask />
     </div>
   {:else}
     <p class="muted">{t('account.none')}</p>
@@ -60,6 +65,10 @@
   warn={!current.googleReady}
 >
   <GoogleClient state={current} />
+</SettingsFold>
+
+<SettingsFold id="services" title={t('services.title')} summary={t('services.summary')}>
+  <ServiceList />
 </SettingsFold>
 
 <SettingsFold id="recipes" title={t('recipes.title')} summary={t('recipes.summary')}>
@@ -81,6 +90,9 @@
   }
 
   .account {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr); /* or a long path makes it wider */
+    gap: 4px;
     margin-bottom: 8px;
     padding: 6px 8px 6px 12px;
     border: 1px solid var(--border-muted);

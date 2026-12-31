@@ -7,6 +7,7 @@
   import { attempt, showToast } from '../lib/ui.svelte'
   import GoogleClient from './GoogleClient.svelte'
   import PlaceFields from './PlaceFields.svelte'
+  import ServiceTried from './ServiceTried.svelte'
 
   // Connects Google Drive, which signs in in the browser, or another service by
   // its recipe.
@@ -28,6 +29,11 @@
   let connecting = $state(false)
 
   const recipe = $derived(recipes.all.find(({ id }) => id === service))
+  /** Which kind of the service, by the recipe's question for it. */
+  const variant = $derived.by(() => {
+    const question = recipe?.ask?.find(({ option }) => option === 'provider' || option === 'vendor')
+    return question ? (answers[question.option] ?? question.default) : ''
+  })
   const nickname = $derived(typed ?? suggested ?? (recipe ? recipe.id : 'personal'))
   const blocked = $derived(!recipe && !current.googleReady)
 
@@ -77,6 +83,7 @@
   {#if recipe}
     {#key recipe.id}<PlaceFields questions={recipe.ask ?? []} bind:answers disabled={connecting} />{/key}
   {/if}
+  <ServiceTried {service} {variant} />
   <div class="row">
     <button disabled={blocked || connecting}>
       {connecting ? t(recipe ? 'account.connecting' : 'account.waiting') : t('account.connectNow')}

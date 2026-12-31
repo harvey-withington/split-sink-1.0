@@ -1,7 +1,7 @@
 import { test as base, chromium, expect, type Browser, type Locator, type Page } from '@playwright/test'
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -46,7 +46,7 @@ export class SplitSink {
   /** Starts the app with what Explorer would give it. */
   async start(...args: string[]): Promise<void> {
     const port = await freePort()
-    const env = { ...this.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}` }
+    const env = { ...this.env, SPLITSINK_E2E_BROWSER: `--remote-debugging-port=${port}` }
     this.app = spawn(join(builds, 'SplitSink.exe'), args, { env, stdio: 'ignore' })
     for (const limit = Date.now() + 40_000; ; await wait(200)) {
       try {
@@ -119,8 +119,8 @@ export class SplitSink {
     const { page } = this
     await page.getByRole('button', { name: 'Settings' }).click()
     await page.getByRole('tab', { name: tab }).click()
-    const fold = page.getByRole('region', { name: title }).getByRole('button', { expanded: false }).first()
-    if (await fold.or(page.getByRole('region', { name: title }).getByRole('button', { expanded: true })).first().getAttribute('aria-expanded') === 'false') await fold.click()
+    const fold = page.getByRole('region', { name: title, exact: true }).getByRole('heading').getByRole('button')
+    if ((await fold.getAttribute('aria-expanded')) === 'false') await fold.click()
   }
 
   /** Connects the drive in Settings, and sends footage there. */
@@ -143,6 +143,16 @@ export class SplitSink {
   async syncTo(status: string): Promise<void> {
     await this.sync()
     await expect(this.page.getByText(status, { exact: true }).first()).toBeVisible()
+  }
+
+  get connected(): boolean {
+    return this.browser?.isConnected() ?? false
+  }
+
+  /** Keeps the app's log, if it got as far as writing one. */
+  keepLog(to: string): void {
+    const log = join(this.dir, 'data', 'split-sink.log')
+    if (existsSync(log)) copyFileSync(log, to)
   }
 
   async end(): Promise<void> {
@@ -170,10 +180,11 @@ export class SplitSink {
 export const test = base.extend<{ app: SplitSink }>({
   app: async ({}, use, info) => {
     const app = new SplitSink()
+    await use(app)
     try {
-      await use(app)
-      if (info.status !== info.expectedStatus && app.page) {
-        await app.page.screenshot({ path: info.outputPath('window.png') })
+      if (info.status !== info.expectedStatus) {
+        app.keepLog(info.outputPath('split-sink.log'))
+        if (app.connected) await app.page.screenshot({ path: info.outputPath('window.png') })
       }
     } finally {
       await app.end()

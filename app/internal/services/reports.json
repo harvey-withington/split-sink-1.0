@@ -1,0 +1,16 @@
+[
+  {
+    "service": "google",
+    "works": true,
+    "app": "0.1.0+dev.1",
+    "date": "2026-12-31",
+    "by": "harvey-withington"
+  },
+  {
+    "service": "git/GitHub",
+    "works": true,
+    "app": "0.1.0+dev.1",
+    "date": "2026-12-31",
+    "by": "harvey-withington"
+  }
+]

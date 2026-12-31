@@ -1,0 +1,45 @@
+name: Say how a service went
+description: Whether Split Sink works with a service, such as S3 or Nextcloud. The buttons in Settings, Accounts fill this in.
+title: "Service: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Nobody has an account with every service, so Split Sink relies on the people who use one to say how it went. What you report goes in the list that the app and the README show.
+
+        This page is public: leave out your server's address, folder names and anything else that is private.
+  - type: input
+    id: service
+    attributes:
+      label: Service
+      description: As the app names it, such as `s3/Cloudflare`, `webdav/nextcloud`, `sftp` or `git/Bitbucket`.
+    validations:
+      required: true
+  - type: input
+    id: works
+    attributes:
+      label: Did it work?
+      description: Yes or No.
+    validations:
+      required: true
+  - type: input
+    id: recipe
+    attributes:
+      label: Recipe
+      description: Filled in by the app. It says which version of the service's recipe you used. Google Drive and git have none.
+  - type: input
+    id: app
+    attributes:
+      label: Split Sink version
+      description: Settings shows it.
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+  - type: textarea
+    id: notes
+    attributes:
+      label: What happened
+      description: What you tried, and what went wrong if anything did, with any error the app showed. Take out anything private first.

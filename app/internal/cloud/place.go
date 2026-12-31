@@ -17,6 +17,8 @@ import (
 	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/config/obscure"
 	"github.com/rclone/rclone/fs/object"
+
+	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud/recipes"
 )
 
 // ErrPlaceGone means that the place an account's files go to isn't there, such as
@@ -152,7 +154,17 @@ func (c *Cloud) Connect(ctx context.Context, nickname, recipeID string, given ma
 	if err != nil {
 		return err
 	}
-	return c.add(Account{Name: nickname, Recipe: r.ID, Service: r.Name, Where: where(r, answers), Place: id}, string(raw))
+	return c.add(Account{Name: nickname, Recipe: r.ID, Service: r.Name, Variant: variant(answers), Where: where(r, answers), Place: id}, string(raw))
+}
+
+// variant is which kind of a service the answers are for.
+func variant(answers map[string]string) string {
+	for _, option := range recipes.VariantOptions {
+		if answers[option] != "" {
+			return answers[option]
+		}
+	}
+	return ""
 }
 
 // hostKeys are those that an account's server had when it was first connected, or

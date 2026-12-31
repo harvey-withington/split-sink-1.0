@@ -121,9 +121,13 @@
   .panel {
     flex: 1;
     min-width: 0;
-    padding: 10px 20px 20px;
+    padding: 0 20px 20px;
     overflow-y: auto;
     border-left: 1px solid var(--border-muted);
+  }
+
+  .panel:not(:has(> .folds)) {
+    padding-top: 10px;
   }
 
   .folds {
@@ -132,6 +136,7 @@
     top: 0;
     display: flex;
     justify-content: flex-end;
+    padding-top: 10px; /* here, or what scrolls by shows above it */
     background: var(--bg-elevated);
   }
 </style>

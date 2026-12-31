@@ -13,6 +13,7 @@ import (
 	"github.com/harvey-withington/split-sink-1.0/app/internal/control"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/instance"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/launch"
+	"github.com/harvey-withington/split-sink-1.0/app/internal/services"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/settings"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/shell"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/suggest"
@@ -75,6 +76,7 @@ type App struct {
 	settings    *settings.Settings
 	control     *control.Server
 	suggestions suggestions
+	services    *services.Catalog
 
 	// ctx is Wails' and is set once, in startup. Work runs under work, which
 	// ends when the app quits.
@@ -101,6 +103,9 @@ func NewApp(accounts *cloud.Cloud, dir string, first launch.Intent) (*App, error
 	a.work, a.stop = context.WithCancel(context.Background())
 	var err error
 	if a.settings, err = settings.Open(dir); err != nil {
+		return nil, err
+	}
+	if a.services, err = services.New(); err != nil {
 		return nil, err
 	}
 	if a.shell, err = shell.Open(); err != nil {

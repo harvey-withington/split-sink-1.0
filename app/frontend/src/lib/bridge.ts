@@ -120,8 +120,20 @@ export interface Account {
   recipe: string
   /** The service in words. */
   service: string
+  /** Which kind of that service, such as Cloudflare for S3; '' if there is only one. */
+  variant: string
   /** The folder, server or bucket; '' for Google Drive. */
   where: string
+}
+
+/** A service that Split Sink supports, and what the newest report about it says. */
+export interface Service {
+  id: string
+  variant: string
+  name: string
+  status: 'untested' | 'works' | 'issues'
+  /** Of the newest report, such as 2026-12-31, or ''. */
+  date: string
 }
 
 /** Something to ask for a new account. */
@@ -283,6 +295,11 @@ export interface AppBindings {
   ApproveRecipe(id: string, hash: string): Promise<void>
   ConnectPlace(nickname: string, recipe: string, answers: Record<string, string>): Promise<void>
   Disconnect(nickname: string): Promise<void>
+  Services(): Promise<Service[]>
+  /** The same, with the newest reports from GitHub. */
+  RefreshServices(): Promise<Service[]>
+  /** Opens a form on GitHub to say whether a service works. */
+  ReportService(id: string, variant: string, works: boolean): Promise<void>
   SetFeature(feature: Feature, on: boolean): Promise<void>
   GetGitIdentity(): Promise<GitIdentity>
   SetGitIdentity(name: string, email: string): Promise<void>

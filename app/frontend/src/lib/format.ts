@@ -21,3 +21,8 @@ export function formatTime(time: string): string {
   if (!time || time.startsWith('0001-')) return ''
   return new Date(time).toLocaleString('en', { dateStyle: 'medium', timeStyle: 'short' })
 }
+
+/** A day, given as 2026-12-31. */
+export function formatDate(day: string): string {
+  return new Date(`${day}T00:00:00`).toLocaleDateString('en', { dateStyle: 'medium' })
+}

@@ -21,6 +21,10 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
   backends and those that recipes can use (`docs/decisions/0001-rclone-as-a-library.md`,
   `0005-places-and-recipes.md`). A new backend has to pass `services_test.go`.
   (`app/e2e` imports rclone's servers, for its tests only.)
+- What people report about services is in `app/internal/services/reports.json`, for the app
+  and the README (`docs/decisions/0006-service-reports.md`). Never write there that
+  something works because a test server does. After a change to a recipe, run
+  `go run ./cmd/report` in `app`: its reports no longer count.
 - Only `template` imports the Folder Templates engine.
 - A login goes to Windows Credential Manager and nowhere else: never a file, a
   log or an error message. Nothing in a project folder holds an account's

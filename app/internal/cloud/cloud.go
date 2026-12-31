@@ -76,6 +76,8 @@ type Account struct {
 	// Recipe says how it is reached, and Service is that in words.
 	Recipe  string `json:"recipe"`
 	Service string `json:"service"`
+	// Variant is which kind of that service it is, such as Cloudflare for S3, or "".
+	Variant string `json:"variant"`
 	// Where is the folder, server or bucket, for the user to know it by.
 	Where string `json:"where"`
 	// Place is the ID in the place's marker, and "" for Google.

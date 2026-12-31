@@ -7,7 +7,8 @@ a folder, choose where it goes, and Sync keeps it the same in Google Drive and o
 all your PCs. Everything else goes to git.
 
 **Status:** beta. It works, but expect rough edges, and keep another copy of anything
-you can't lose. Please [report problems](https://github.com/harvey-withington/split-sink-1.0/issues).
+you can't lose. Google Drive and GitHub are in daily use. The other services are
+[mostly untested](#which-services-work), and you can help with that. Please [report problems](https://github.com/harvey-withington/split-sink-1.0/issues).
 
 ## Install
 
@@ -152,6 +153,44 @@ ask:                        # and those the user fills in
 
 A recipe can't run anything, and only sets what
 [`recipe.go`](app/internal/cloud/recipe.go) lists.
+
+## Which services work
+
+Split Sink is open source and relies on the people who use it. Nobody has an account with
+every service. The storage services pass the automated tests, against servers on the same PC
+that stand in for the real ones; whether the real ones work is for those who use them to say.
+**Untested** means that nobody has yet, not that it is known to fail.
+
+If you use one, choose **It worked** or **It has issues** beside it in Settings, Accounts.
+That opens a [form](https://github.com/harvey-withington/split-sink-1.0/issues/new?template=service.yml)
+on GitHub, filled in, and the list below and in the app follows from it. After a change to a
+service's recipe it is untested again.
+
+<!-- services: made by app/cmd/report -->
+| Service | Kind | Status | Last report |
+|---|---|---|---|
+| Google Drive |  | Works | 2026-12-31 |
+| Folder or network share |  | Untested |  |
+| S3 | AWS | Untested |  |
+| S3 | Cloudflare | Untested |  |
+| S3 | Backblaze | Untested |  |
+| S3 | Wasabi | Untested |  |
+| S3 | DigitalOcean | Untested |  |
+| S3 | Minio | Untested |  |
+| S3 | Other | Untested |  |
+| SFTP |  | Untested |  |
+| WebDAV | nextcloud | Untested |  |
+| WebDAV | owncloud | Untested |  |
+| WebDAV | infinitescale | Untested |  |
+| WebDAV | fastmail | Untested |  |
+| WebDAV | rclone | Untested |  |
+| WebDAV | other | Untested |  |
+| FTP |  | Untested |  |
+| Git | GitHub | Works | 2026-12-31 |
+| Git | GitLab | Untested |  |
+| Git | Bitbucket | Untested |  |
+| Git | Other | Untested |  |
+<!-- /services -->
 
 ## Privacy
 

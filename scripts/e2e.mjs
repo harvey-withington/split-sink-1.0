@@ -40,9 +40,10 @@ function start(program, args, cwd, shell = false) {
 }
 
 /**
- * Playwright reaches the window through the browser in it, by an argument that
- * Wails keeps out. Only this build lets it in, with a changed copy of one module:
- * the app itself has nothing for it. Returns the go.mod that uses the copy.
+ * Playwright reaches the window through the browser in it, which has to be started
+ * with an argument for that. Only this build takes one, with a changed copy of one
+ * module: the app itself has nothing for it. WebView2's own environment variable
+ * isn't enough, as the runners of GitHub showed. Returns the go.mod that uses the copy.
  */
 function openToPlaywright() {
   const name = 'github.com/wailsapp/go-webview2'
@@ -50,12 +51,12 @@ function openToPlaywright() {
   const copy = join(out, 'go-webview2')
   rmSync(copy, { recursive: true, force: true })
   cpSync(from, copy, { recursive: true })
-  const file = join(copy, 'webviewloader', 'env_create.go')
-  const line = 'os.Setenv("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", "")'
+  const file = join(copy, 'pkg', 'edge', 'chromium.go')
+  const line = 'strings.Join(e.AdditionalBrowserArgs, " ")'
   const code = readFileSync(file, 'utf8')
-  if (!code.includes(line)) throw new Error(`${name} has changed; look again at how it keeps arguments out`)
+  if (!code.includes(line) || !code.includes('\t"os"\n')) throw new Error(`${name} has changed; look again at how it starts the browser`)
   chmodSync(file, 0o666) // Go's own copies are read-only
-  writeFileSync(file, code.replace(line, ''))
+  writeFileSync(file, code.replace(line, `${line} + " " + os.Getenv("SPLITSINK_E2E_BROWSER")`))
   const mod = join(out, 'e2e.mod')
   writeFileSync(mod, `${readFileSync(join(app, 'go.mod'), 'utf8')}\nreplace ${name} => ${JSON.stringify(copy)}\n`)
   copyFileSync(join(app, 'go.sum'), join(out, 'e2e.sum'))

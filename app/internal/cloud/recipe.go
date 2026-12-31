@@ -2,9 +2,6 @@ package cloud
 
 import (
 	"bytes"
-	"crypto/sha256"
-	"embed"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -15,6 +12,7 @@ import (
 
 	"gopkg.in/yaml.v3"
 
+	"github.com/harvey-withington/split-sink-1.0/app/internal/cloud/recipes"
 	"github.com/harvey-withington/split-sink-1.0/app/internal/swap"
 )
 
@@ -86,9 +84,6 @@ type Recipe struct {
 	Problem string `yaml:"-" json:"problem"`
 }
 
-//go:embed recipes/*.yaml
-var ownRecipes embed.FS
-
 const (
 	recipesFolder = "recipes"
 	approvedFile  = "approved-recipes.json"
@@ -104,8 +99,7 @@ func readRecipe(raw []byte) (Recipe, error) {
 	if err := decoder.Decode(&r); err != nil {
 		return r, err
 	}
-	sum := sha256.Sum256(raw)
-	r.Hash = hex.EncodeToString(sum[:])
+	r.Hash = recipes.Hash(raw)
 	return r, r.check()
 }
 
@@ -149,8 +143,8 @@ func (r Recipe) check() error {
 // folder, also the ones that can't be used yet.
 func (c *Cloud) Recipes() ([]Recipe, error) {
 	var out []Recipe
-	for _, name := range []string{"folder", "s3", "sftp", "webdav", "ftp"} {
-		raw, err := ownRecipes.ReadFile("recipes/" + name + ".yaml")
+	for _, name := range recipes.IDs {
+		raw, err := recipes.Read(name)
 		if err != nil {
 			return nil, err
 		}

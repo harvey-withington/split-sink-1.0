@@ -1,6 +1,6 @@
 # Privacy policy
 
-*Last changed: 29 December 2026*
+*Last changed: 31 December 2026*
 
 Split Sink is a Windows app that keeps folders you choose the same on your PC
 and in your own Google Drive. It has no server: its developer never receives your
@@ -43,6 +43,11 @@ including the Limited Use requirements.
   GitHub login that Git, or GitHub's `gh` tool, has on your PC. It sends that login
   only to GitHub, along with the name you choose, and doesn't keep it. Versions carry the name and email
   address in your git settings.
+- When you look at your accounts in Settings, or connect one, the app downloads the public
+  list of which services people have got to work, from GitHub. It sends nothing about you
+  or your accounts. *It worked* and *It has issues* open a public form on GitHub in your
+  browser, with the service and the versions of Split Sink and Windows filled in. Nothing is
+  sent until you send it there.
 - The app's window is drawn by Microsoft Edge WebView2, a part of Windows that
   is covered by Microsoft's own privacy statement.
 
