@@ -140,11 +140,6 @@ export class SplitSink {
     await this.page.getByRole('button', { name: 'Sync Harbour film' }).click()
   }
 
-  async syncTo(status: string): Promise<void> {
-    await this.sync()
-    await expect(this.page.getByText(status, { exact: true }).first()).toBeVisible()
-  }
-
   get connected(): boolean {
     return this.browser?.isConnected() ?? false
   }

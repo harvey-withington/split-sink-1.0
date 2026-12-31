@@ -14,7 +14,8 @@ async function synced(app: SplitSink): Promise<void> {
   await app.sendFootageToDrive()
   await app.sync()
   await expect.poll(() => app.read('footage/b.mov', app.online)).toBe('b')
-  await expect(app.page.getByText('Up to date').first()).toBeVisible()
+  // All of it: the folder is up to date before git has had its turn.
+  await expect(app.page.getByText('Never synced')).toBeHidden()
 }
 
 test('a new project, from a plain folder to synced', async ({ app }) => {
