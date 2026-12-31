@@ -340,8 +340,11 @@ func firstSyncOfFilesOnBothSides(t *testing.T, newWorld func(*testing.T) *world)
 	write(t, filepath.Join(w.drive, "differs.txt"), []byte("ours"))
 	write(t, filepath.Join(w.drive, "there.txt"), []byte("there"))
 	old := time.Now().Add(-time.Hour)
-	if err := os.Chtimes(one.path("same.txt"), old, old); err != nil {
-		t.Fatal(err)
+	// Files of the same size and time count as the same, so these can't be written at once.
+	for _, name := range []string{"same.txt", "differs.txt"} {
+		if err := os.Chtimes(one.path(name), old, old); err != nil {
+			t.Fatal(err)
+		}
 	}
 	result, err := one.try(t.Context(), nil)
 	if err != nil || len(result.Conflicts) != 1 || one.last.Files != 2 {

@@ -69,7 +69,8 @@ Push-Location $app
 try {
     if (-not $SkipTests) {
         'check', 'test' | ForEach-Object -Parallel {
-            npm --prefix $using:repo run $_
+            # As text: a mere note on stderr, such as go's downloads, would end the script.
+            npm --prefix $using:repo run $_ 2>&1 | ForEach-Object { "$_" }
             if ($LASTEXITCODE) { throw "npm run $_ failed" }
         }
     }
