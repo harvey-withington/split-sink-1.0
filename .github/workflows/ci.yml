@@ -59,3 +59,16 @@ jobs:
 
       - name: Build
         run: npm run build --if-present
+
+      # The real app, against servers here and in its window.
+      - name: Whole journeys
+        timeout-minutes: 20
+        run: npm run e2e
+
+      - name: What went wrong in the window
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: e2e
+          path: app/build/e2e/results
+          if-no-files-found: ignore

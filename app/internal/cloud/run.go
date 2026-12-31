@@ -178,7 +178,14 @@ func (s *session) upload(ctx context.Context, st step) error {
 			return err
 		}
 	}
-	sent, err := operations.Copy(ctx, s.there, st.there, name, st.here)
+	var sent fs.Object
+	if s.by.inPieces {
+		if sent, err = operations.Copy(ctx, s.there, nil, name+partialSuffix, st.here); err == nil {
+			sent, err = operations.Move(s.aside, s.there, nil, name, sent) // in place of the old one
+		}
+	} else {
+		sent, err = operations.Copy(ctx, s.there, st.there, name, st.here)
+	}
 	if err != nil {
 		return err
 	}

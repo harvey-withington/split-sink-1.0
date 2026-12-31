@@ -22,6 +22,7 @@ import (
 // Exists reports whether an account has something at remotePath. Drive only shows
 // what Split Sink put there.
 func (c *Cloud) Exists(ctx context.Context, account, remotePath string) (bool, error) {
+	ctx = c.withPatience(ctx, account)
 	_, base, err := c.remote(ctx, account)
 	if err != nil {
 		return false, signInError(err)
@@ -47,6 +48,7 @@ func exists(ctx context.Context, path string) (bool, error) {
 
 // MakeFolder creates a folder in an account, if it isn't there yet.
 func (c *Cloud) MakeFolder(ctx context.Context, account, remotePath string) error {
+	ctx = c.withPatience(ctx, account)
 	_, base, err := c.remote(ctx, account)
 	if err != nil {
 		return signInError(err)

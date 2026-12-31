@@ -25,6 +25,9 @@ type comparer struct {
 	ready, slow bool
 	// keepsTime means that a file there has the time it had here.
 	keepsTime bool
+	// inPieces means that an upload that is cut off can leave a piece of the file under
+	// its own name, and rclone does nothing about it.
+	inPieces bool
 	// window is by how much the same time can differ.
 	window time.Duration
 }
@@ -38,6 +41,9 @@ func lessThan(step time.Duration) time.Duration { return step - time.Millisecond
 
 func newComparer(ctx context.Context, here, there fs.Fs) comparer {
 	c := comparer{sum: hash.MD5, window: time.Millisecond}
+	if backend := fs.FindFromFs(there); backend != nil {
+		c.inPieces = backend.Name == "webdav"
+	}
 	if common := there.Hashes().Overlap(here.Hashes()); common.Count() > 0 {
 		c.ready = true
 		if !common.Contains(hash.MD5) {

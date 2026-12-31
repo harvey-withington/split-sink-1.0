@@ -90,6 +90,7 @@ npm run dev        # run the app with hot reload
 npm run build      # build it
 npm run check      # type checks and linters
 npm test           # tests
+npm run e2e        # the real app: interrupted syncs, two PCs, and its window. 5 minutes
 npm run release    # check, test, then the setup file and portable zip in dist/
 npm run publish-build   # the setup file, numbered, on a server of your own
 npm run icons      # every icon file, after a change to icon/*.svg

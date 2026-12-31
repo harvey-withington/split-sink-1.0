@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/rclone/rclone/fs"
 	"github.com/rclone/rclone/fs/accounting"
 	"github.com/rclone/rclone/fs/filter"
 
@@ -26,7 +27,11 @@ const (
 )
 
 // ignored are files that belong to one PC, and halves of downloads.
-var ignored = []string{"Thumbs.db", "desktop.ini", ".DS_Store", "*.ss-partial"}
+var ignored = []string{"Thumbs.db", "desktop.ini", ".DS_Store", "*" + partialSuffix}
+
+// partialSuffix ends the name of an upload that isn't complete yet. One that was
+// cut off can stay behind.
+const partialSuffix = ".ss-partial"
 
 // IsJunk reports whether files of this name aren't synced.
 func IsJunk(name string) bool {
@@ -98,6 +103,7 @@ type Result struct {
 // other. Nothing is lost: a file that is replaced or deleted is kept in
 // Previous or PreviousHere, and one that changed on both sides is left alone.
 func (c *Cloud) Sync(ctx context.Context, job Job, report func(Progress)) (Result, error) {
+	ctx = c.withPatience(ctx, job.Account)
 	a, base, err := c.remote(ctx, job.Account)
 	if err != nil {
 		return Result{}, signInError(err)
@@ -112,6 +118,21 @@ func (c *Cloud) Sync(ctx context.Context, job Job, report func(Progress)) (Resul
 	stillThere := func() error { return c.check(ctx, a, base) }
 	result, err := syncDir(ctx, job, base+job.RemotePath, base+job.Previous, stillThere, report)
 	return result, signInError(err)
+}
+
+// tries is how often something is tried on a service before its sync stops. With
+// rclone's ten, it would take many minutes to say that there is no network.
+const tries = 3
+
+// withPatience sets that. Google keeps the ten: it limits how much can be asked
+// at once, and expects to be asked again.
+func (c *Cloud) withPatience(ctx context.Context, nickname string) context.Context {
+	if a, found := c.account(nickname); !found || a.IsGoogle() {
+		return ctx
+	}
+	ctx, config := fs.AddConfig(ctx)
+	config.LowLevelRetries = tries
+	return ctx
 }
 
 // overlap reports whether one of two folders on this PC is in the other.
@@ -141,6 +162,8 @@ func syncDir(ctx context.Context, job Job, there, previous string, stillThere fu
 			return Result{}, err
 		}
 	}
+	ctx, config := fs.AddConfig(ctx)
+	config.PartialSuffix = partialSuffix
 	s, err := open(withCounters(ctx), job, there, previous, stillThere)
 	if err != nil {
 		return Result{}, err

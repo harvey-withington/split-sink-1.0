@@ -2,6 +2,7 @@
 /dist/
 /build/bin/
 **/build/bin/
+**/build/e2e/
 coverage/
 *.exe
 *.exe~

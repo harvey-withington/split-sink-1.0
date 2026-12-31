@@ -10,6 +10,7 @@
   },
   "workspaces": [
     "app/frontend",
+    "app/e2e",
     "vscode"
   ],
   "//": "The root scripts are the one command surface: VS Code tasks, CI and Claude all call these.",
@@ -17,7 +18,8 @@
     "dev": "cd app && wails dev",
     "build": "cd app && go build -o build/bin/split-sink.exe ./cmd/split-sink && wails build -m",
     "check": "npm --workspaces run check && cd app && go vet ./...",
-    "test": "npm --workspaces run test:run && cd app && go test ./...",
+    "test": "npm --workspaces --if-present run test:run && cd app && go test ./...",
+    "e2e": "node scripts/e2e.mjs",
     "release": "pwsh -NoProfile -File scripts/release.ps1",
     "extension": "npm --workspace vscode run package",
     "publish-build": "node scripts/publish-build.mjs",
