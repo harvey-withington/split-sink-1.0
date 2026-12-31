@@ -25,11 +25,14 @@ export type Now =
   | 'none'
   /** It is a project, and this PC doesn't sync it yet. */
   | 'unlisted'
+  /** The everyday app syncs it, and the one that runs is a test build. */
+  | 'elsewhere'
   | 'project'
 
 interface Found {
   root: string
   listed: boolean
+  elsewhere?: boolean
 }
 
 /** Looks for a project file from folder upwards, without the app. */
@@ -147,7 +150,10 @@ export class Session {
     const found = await Promise.all(folders.map((folder) => connection.call<Found>('find', { folder })))
     const listed = found.filter((one) => one.listed).map((one) => one.root)
     this.roots = [...new Set(listed)]
-    this.now = folders.length === 0 ? 'noFolder' : listed.length ? 'project' : found.some((one) => one.root) ? 'unlisted' : 'none'
+    if (folders.length === 0) this.now = 'noFolder'
+    else if (listed.length > 0) this.now = 'project'
+    else if (found.some((one) => one.elsewhere)) this.now = 'elsewhere'
+    else this.now = found.some((one) => one.root) ? 'unlisted' : 'none'
     return this.now
   }
 

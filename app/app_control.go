@@ -212,10 +212,12 @@ func byOf(client control.Client) string {
 }
 
 // Found is where a folder belongs. Root is "" if it is in no project, and
-// Listed says whether the app syncs that.
+// Listed says whether the app syncs that. Elsewhere is for a test build: the
+// everyday app syncs it, so this one can't.
 type Found struct {
-	Root   string `json:"root"`
-	Listed bool   `json:"listed"`
+	Root      string `json:"root"`
+	Listed    bool   `json:"listed"`
+	Elsewhere bool   `json:"elsewhere,omitempty"`
 }
 
 func (a *App) findListed(folder string) (Found, error) {
@@ -235,7 +237,10 @@ func (a *App) findListed(folder string) (Found, error) {
 	if errors.Is(err, project.ErrNotProject) {
 		return Found{}, nil
 	}
-	return Found{Root: root}, err
+	if err != nil {
+		return Found{}, err
+	}
+	return Found{Root: root, Elsewhere: a.syncer.IsElsewhere(root)}, nil
 }
 
 // syncAndWait syncs a project and returns how that went. When syncing is

@@ -15,6 +15,8 @@ class FakeApp {
   readonly asked: { method: string; params: Record<string, unknown> }[] = []
   readonly sockets = new Set<Socket>()
   protocol = 1
+  /** What the everyday app syncs, if this is a test build. */
+  elsewhere: string[] = []
   private server: Server | undefined
 
   constructor(
@@ -55,7 +57,8 @@ class FakeApp {
     else if (method === 'state') send({ id, result: this.state() })
     else if (method === 'find') {
       const root = this.roots.find((one) => String(params.folder).startsWith(one))
-      send({ id, result: { root: root ?? '', listed: root !== undefined } })
+      const other = this.elsewhere.find((one) => String(params.folder).startsWith(one))
+      send({ id, result: { root: root ?? other ?? '', listed: root !== undefined, elsewhere: !root && other !== undefined } })
     } else if (method === 'fail') send({ id, error: { message: 'no such thing', data: { reason: 'failed' } } })
     else send({ id, result: {} })
   }
@@ -141,6 +144,24 @@ test('a window follows its project, and the app that has it', async (t) => {
   await session.open([])
   assert.equal(session.now, 'noFolder')
   assert.ok(changes > 5)
+})
+
+test('a project of the everyday app is not offered to a test build', async (t) => {
+  const next = new FakeApp(placeAt('next'), [])
+  next.elsewhere = ['D:\\film']
+  await next.start()
+  const session = new Session('VS Code', async () => [next.place], () => {})
+  t.after(async () => {
+    session.close()
+    await next.stop()
+  })
+  await session.open(['D:\\film\\shots'])
+  assert.equal(session.now, 'elsewhere')
+  // Taken off the list there, and added here.
+  next.elsewhere = []
+  next.roots = ['D:\\film']
+  await session.look()
+  assert.equal(session.now, 'project')
 })
 
 test('an app of another age is said to be that', async (t) => {

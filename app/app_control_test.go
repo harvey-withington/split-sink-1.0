@@ -116,6 +116,24 @@ func TestWhatAnAIMayDo(t *testing.T) {
 	}
 }
 
+func TestAProjectOfTheEverydayApp(t *testing.T) {
+	a := newTestApp(t)
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, ".split-sink"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, ".split-sink", "project.json"), []byte(`{"version":1,"name":"Film"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, theirs := range [][]string{nil, {root}} {
+		a.syncer.Elsewhere = func() ([]string, error) { return theirs, nil }
+		got, err := ask(t, a, control.KindEditor, "find", request{Folder: root})
+		if err != nil || strings.Contains(got, `"elsewhere":true`) != (theirs != nil) || !strings.Contains(got, `"listed":false`) {
+			t.Errorf("%v: %s %v", theirs, got, err)
+		}
+	}
+}
+
 func TestSyncAndWait(t *testing.T) {
 	a := newTestApp(t)
 	root := filepath.Join(t.TempDir(), "notes")

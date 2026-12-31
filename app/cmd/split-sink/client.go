@@ -72,8 +72,9 @@ type (
 		Folder bool   `json:"folder"`
 	}
 	found struct {
-		Root   string `json:"root"`
-		Listed bool   `json:"listed"`
+		Root      string `json:"root"`
+		Listed    bool   `json:"listed"`
+		Elsewhere bool   `json:"elsewhere"`
 	}
 )
 
@@ -132,6 +133,7 @@ func (c *client) state(ctx context.Context) (state, error) {
 
 var (
 	errNoProject = errors.New("this folder isn't in a Split Sink project. The user can add it in Split Sink's window")
+	errElsewhere = errors.New("the everyday Split Sink app syncs this folder, so this test build can't. Use another copy of the project, such as a new clone")
 	errNotListed = errors.New("this project isn't on Split Sink's list on this PC. The user can add it in Split Sink's window")
 )
 
@@ -148,6 +150,8 @@ func (c *client) root(ctx context.Context, dir string) (string, error) {
 	switch {
 	case f.Root == "":
 		return "", errNoProject
+	case f.Elsewhere:
+		return "", errElsewhere
 	case !f.Listed:
 		return "", errNotListed
 	}

@@ -317,6 +317,7 @@
   "tree.missing": "Not on this PC",
   "vscode.clickToSync": "Click to sync",
   "vscode.didNotStart": "Split Sink didn't start in time.",
+  "vscode.elsewhere": "Your everyday Split Sink app syncs this folder, so Split Sink Next can't.",
   "vscode.lastSync": "Last synced {time}",
   "vscode.noAccounts": "To send it to Google Drive or elsewhere, connect an account in Split Sink first",
   "vscode.now": "now",

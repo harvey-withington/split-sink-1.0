@@ -86,6 +86,11 @@
         "view": "splitSink.folders",
         "contents": "%welcome.unlisted%",
         "when": "splitSink.now == unlisted"
+      },
+      {
+        "view": "splitSink.folders",
+        "contents": "%welcome.elsewhere%",
+        "when": "splitSink.now == elsewhere"
       }
     ],
     "commands": [

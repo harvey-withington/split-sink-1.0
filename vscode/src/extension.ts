@@ -89,9 +89,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Sessio
       bar.tooltip = [...lines.filter(Boolean), t('vscode.clickToSync')].join('\n')
       bar.backgroundColor = status === 'failed' || status === 'asking' ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined
       bar.show()
-    } else if (session.inProject && (now === 'stopped' || now === 'unlisted')) {
+    } else if (session.inProject && (now === 'stopped' || now === 'unlisted' || now === 'elsewhere')) {
       bar.text = '$(circle-slash) Split Sink'
-      bar.tooltip = t(now === 'stopped' ? 'vscode.stopped' : 'vscode.unlisted')
+      bar.tooltip = t(`vscode.${now}`)
       bar.command = now === 'stopped' ? 'splitSink.start' : 'splitSink.folders.focus'
       bar.backgroundColor = undefined
       bar.show()
@@ -239,8 +239,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Sessio
       places = undefined
       look()
     }),
-    // Folders come and go while another program is in front.
-    vscode.window.onDidChangeWindowState((state) => state.focused && tree.refresh()),
+    // Folders come and go while another program is in front, and so do projects on the everyday app's list.
+    vscode.window.onDidChangeWindowState((state) => {
+      if (!state.focused) return
+      tree.refresh()
+      if (session.now === 'elsewhere') look()
+    }),
     { dispose: () => clearInterval(looking) },
     { dispose: () => clearTimeout(drawing) },
     { dispose: () => session.close() },

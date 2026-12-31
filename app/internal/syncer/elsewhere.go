@@ -16,6 +16,10 @@ func Listed(dir string) ([]string, error) {
 	return roots, err
 }
 
+// IsElsewhere says whether the everyday app syncs the project at root, so that
+// this one won't.
+func (s *Syncer) IsElsewhere(root string) bool { return errors.Is(s.free(root), errElsewhere) }
+
 // free is an error if another app has the project at root.
 func (s *Syncer) free(root string) error {
 	if s.Elsewhere == nil {
