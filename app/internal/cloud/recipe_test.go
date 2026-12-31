@@ -135,4 +135,25 @@ func TestAccountsOfTheFirstVersion(t *testing.T) {
 	if _, err := readAccounts([]byte(`{"version":3}`)); err == nil {
 		t.Error("a newer version")
 	}
+
+	// It is kept when the list is first saved in the new way.
+	dir := t.TempDir()
+	first := []byte(`{"version":1,"accounts":["personal"]}`)
+	write(t, filepath.Join(dir, accountsFile), first)
+	for _, nickname := range []string{"work", "other"} {
+		c, err := Open(dir, &MemorySecrets{})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := c.add(googleAccount(nickname), "a login"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if kept, err := os.ReadFile(filepath.Join(dir, oldAccountsFile)); err != nil || string(kept) != string(first) {
+		t.Errorf("%s %v", kept, err)
+	}
+	c, err := Open(dir, &MemorySecrets{})
+	if err != nil || len(c.Accounts()) != 3 {
+		t.Errorf("%+v %v", c.Accounts(), err)
+	}
 }

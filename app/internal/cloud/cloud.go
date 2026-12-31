@@ -23,6 +23,7 @@ import (
 
 const (
 	accountsFile     = "accounts.json"
+	oldAccountsFile  = "accounts-v1.json" // what beta 3 and before can read
 	googleClientFile = "google-client.json"
 )
 
@@ -62,6 +63,7 @@ type Cloud struct {
 
 	mu       sync.Mutex
 	accounts []Account
+	old      []byte // accounts.json as an earlier version left it, or nil
 }
 
 // googleRecipe is the Recipe of a Google account. It is no recipe file: Google has
@@ -106,6 +108,13 @@ type accountsDoc struct {
 }
 
 const accountsVersion = 2
+
+func isOld(raw []byte) bool {
+	var doc struct {
+		Version int `json:"version"`
+	}
+	return json.Unmarshal(raw, &doc) == nil && doc.Version < accountsVersion
+}
 
 func readAccounts(raw []byte) ([]Account, error) {
 	var version struct {
@@ -152,6 +161,9 @@ func Open(dir string, secrets SecretStore) (*Cloud, error) {
 	}
 	if c.accounts, err = readAccounts(raw); err != nil {
 		return nil, fmt.Errorf("%s: %w", accountsFile, err)
+	}
+	if isOld(raw) {
+		c.old = raw
 	}
 	return c, nil
 }
@@ -241,6 +253,13 @@ func (c *Cloud) Remove(nickname string) error {
 }
 
 func (c *Cloud) saveLocked(accounts []Account) error {
+	if c.old != nil {
+		// An earlier version can't read what is written now, and may be put back.
+		if err := swap.Write(filepath.Join(c.dir, oldAccountsFile), c.old, 0o600); err != nil {
+			return err
+		}
+		c.old = nil
+	}
 	raw, err := json.MarshalIndent(accountsDoc{Version: accountsVersion, Accounts: accounts}, "", "  ")
 	if err != nil {
 		return err
