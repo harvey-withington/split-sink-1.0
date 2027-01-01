@@ -1,9 +1,10 @@
 <script lang="ts">
+  import { untrack } from 'svelte'
   import { app, type Change, type Changes, type Project } from '../lib/bridge'
   import { formatBytes } from '../lib/format'
   import { t, tn, type MessageKey } from '../lib/i18n'
   import { fullPath } from '../lib/tree'
-  import { attempt } from '../lib/ui.svelte'
+  import { attempt, oneAtATime } from '../lib/ui.svelte'
   import OnlineCopy from './OnlineCopy.svelte'
   import PathActions from './PathActions.svelte'
 
@@ -41,14 +42,16 @@
     return `git.${kind}`
   }
 
-  const load = () =>
+  // Each look takes several git commands, which a sync has to wait for.
+  const load = oneAtATime(() =>
     attempt(async () => {
       changes = await app().Changes(project.root)
-    })
+    }),
+  )
 
   $effect(() => {
-    void affects // again whenever this changes
-    if (active) void load()
+    void affects // again whenever this changes, but not for all of a sync's progress
+    if (active) untrack(() => void load())
   })
 
   const makeRepo = () =>

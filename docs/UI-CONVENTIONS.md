@@ -87,6 +87,7 @@ over it. Shared pieces are in `src/components/`:
 | Helper | Where | Use |
 |---|---|---|
 | `attempt(action)` | `lib/ui.svelte.ts` | Every call to Go: shows its error, returns whether it worked |
+| `oneAtATime(action)` | `lib/ui.svelte.ts` | For a look at the project that is asked for often: never two at once, and once more if asked meanwhile. In an `$effect`, call it in `untrack`, or every progress report of a sync runs it again |
 | `t(key, values)` / `tn(key, count, values)` | `lib/i18n.ts` | Text; `tn` picks the `.one` or `.other` form |
 | `fullPath(root, path)` | `lib/tree.ts` | The Windows path of a folder or file in a project |
 | `Accordion` | `lib/accordion.svelte.ts` | What is open in a list that folds, one at a time or many |

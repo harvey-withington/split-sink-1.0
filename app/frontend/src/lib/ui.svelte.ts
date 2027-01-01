@@ -36,6 +36,26 @@ export async function attempt(action: () => Promise<void>): Promise<boolean> {
   }
 }
 
+/**
+ * Makes an action run one at a time. However often it is asked for meanwhile, it
+ * runs once more afterwards, so that what it finds is never out of date.
+ */
+export function oneAtATime(action: () => Promise<unknown>): () => Promise<void> {
+  let running: Promise<void> | null = null
+  let again = false
+  const run = async () => {
+    do {
+      again = false
+      await action()
+    } while (again)
+  }
+  return () => {
+    if (running) again = true
+    else running = run().finally(() => (running = null))
+    return running
+  }
+}
+
 export interface Confirmation {
   title: string
   message: string

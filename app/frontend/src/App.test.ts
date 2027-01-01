@@ -498,6 +498,33 @@ test('a project gets an online copy, on GitHub or anywhere', async () => {
   expect(bindings.CreateOnGitHub).toHaveBeenCalledWith(root, 'video', true)
 })
 
+test('the progress of a sync does not ask git again and again', async () => {
+  const opened: AppState = { ...base, request: request('project', root) }
+  const go = start(opened)
+  await waitFor(() => expect(go.Changes).toHaveBeenCalled())
+  await tick()
+  let answer = () => {}
+  vi.mocked(go.Changes).mockClear()
+  const old = await go.Changes(root)
+  vi.mocked(go.Changes).mockClear()
+  vi.mocked(go.Changes).mockImplementation(() => new Promise((done) => (answer = () => done(old))))
+  const syncing = (files: number): AppState => ({
+    ...opened,
+    projects: [{ ...video, status: 'syncing', folders: [{ ...assets, status: 'syncing', progress: { bytes: files, totalBytes: 40, files, totalFiles: 40 } }] }],
+  })
+  for (let files = 0; files < 40; files++) {
+    emit(syncing(files))
+    await tick()
+  }
+  expect(go.Changes).toHaveBeenCalledTimes(1) // the sync has started
+  emit(opened)
+  await tick()
+  expect(go.Changes).toHaveBeenCalledTimes(1) // one at a time
+  answer()
+  await waitFor(() => expect(go.Changes).toHaveBeenCalledTimes(2)) // and once more for how it ended
+  answer()
+})
+
 test('changed folders are counted apart from files', async () => {
   const files = [
     { path: 'plan', kind: 'added' as const, folder: true, size: 0 },
