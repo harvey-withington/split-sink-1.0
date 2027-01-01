@@ -67,7 +67,7 @@ try {
     Remove-ItemProperty $runKey $key -ErrorAction Ignore
 
     Assert-That 'installs' (Get-ExitCode $setup "/S /D=$dir") 0
-    Assert-That 'the app, its licences and the uninstaller' ((Get-ChildItem $dir).Name -join ' ') "LICENSE.txt split-sink.exe $key.exe THIRD-PARTY-LICENSES.txt uninstall.exe"
+    Assert-That 'the app, its licences and the uninstaller' ((Get-ChildItem $dir).Name -join ' ') "LICENSE.txt split-sink-vscode.vsix split-sink.exe $key.exe THIRD-PARTY-LICENSES.txt uninstall.exe"
     Assert-That 'the Start menu shortcut' (Test-Path $shortcut)
     Assert-That 'the Explorer menu' (Get-Menu) "`"$exe`" --sync-now `"%1`""
     Assert-That 'but not Start with Windows' (Get-Run) $null
@@ -75,7 +75,7 @@ try {
     $app = Start-Tray $exe "$base\settings"
     Assert-That 'updates while the app runs' (Get-ExitCode $setup '/S') 0
     Assert-That 'which has quit by itself' ($app.HasExited -and $app.ExitCode -eq 0)
-    Assert-That 'in the same folder, with nothing left over' ((Get-ChildItem $dir).Count) 5
+    Assert-That 'in the same folder, with nothing left over' ((Get-ChildItem $dir).Count) 6
 
     Assert-That 'the features can be swapped' (Get-ExitCode $exe '--features startWithWindows') 0
     Assert-That 'and an update' (Get-ExitCode $setup '/S') 0
@@ -87,7 +87,7 @@ try {
     $other = Start-Tray $exe "$base\other settings"
     $env:SPLITSINK_DATA_DIR = "$base\settings"
     Assert-That 'an update that is blocked says so' (Get-ExitCode $setup '/S') 2
-    Assert-That 'and leaves the old version' (((Get-ChildItem $dir).Count -eq 5) -and -not $other.HasExited)
+    Assert-That 'and leaves the old version' (((Get-ChildItem $dir).Count -eq 6) -and -not $other.HasExited)
     $env:SPLITSINK_DATA_DIR = "$base\other settings"
     Assert-That 'the app quits when asked' (Get-ExitCode $exe '--quit') 0
     Assert-That 'before the answer comes' $other.HasExited

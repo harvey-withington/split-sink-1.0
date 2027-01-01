@@ -83,10 +83,9 @@ execFileSync('scp', ['-q', '-o', 'BatchMode=yes', setup, `${target}:${scpDir}/${
 const there = ssh(`certutil -hashfile ${dir}\\${name} SHA256`).toLowerCase()
 if (!there.includes(sha256)) fail(`${name} didn't arrive intact. Delete it and try again.`)
 
-// The VS Code extension, for a build that it can talk to. Only the newest is kept.
-execFileSync('npm', ['--workspace', 'vscode', 'run', 'package'], { cwd: repo, stdio: ['ignore', 2, 2], shell: true })
+// The VS Code extension by itself too, as it is in the setup file. Only the newest is kept.
 const extension = `${prefix}-vscode.vsix`
-execFileSync('scp', ['-q', '-o', 'BatchMode=yes', join(dist, 'split-sink-vscode.vsix'), `${target}:${scpDir}/${extension}`], { stdio: 'inherit' })
+execFileSync('scp', ['-q', '-o', 'BatchMode=yes', join(repo, 'app', 'build', 'bin', 'split-sink-vscode.vsix'), `${target}:${scpDir}/${extension}`], { stdio: 'inherit' })
 
 const all = [...builds, name]
 const removed = all.slice(0, -keep)

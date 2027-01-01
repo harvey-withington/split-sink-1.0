@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from '@testing-library/svelte'
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/svelte'
 import userEvent from '@testing-library/user-event'
 import { tick } from 'svelte'
 import App from './App.svelte'
@@ -101,6 +101,8 @@ function start(state: AppState, overrides: Partial<AppBindings> = {}): AppBindin
     ApproveRecipe: done(),
     ConnectPlace: done(),
     Disconnect: done(),
+    VSCode: vi.fn(async () => 'missing' as const),
+    InstallVSCode: vi.fn(async () => 'current' as const),
     Services: vi.fn(async () => services),
     RefreshServices: vi.fn(async () => services),
     ReportService: done(),
@@ -685,6 +687,22 @@ test('AI access is off until it is switched on, and says how to connect', async 
   expect(box.checked).toBe(false)
   await userEvent.click(box)
   expect(go.SetAIAccess).toHaveBeenCalledWith(true)
+})
+
+test('the VS Code extension is installed from Settings, or says what is missing', async () => {
+  const go = start(base)
+  await userEvent.click(await button('Settings'))
+  await userEvent.click(await button('VS Code extension'))
+  await userEvent.click(await button('Install the VS Code extension'))
+  expect(go.InstallVSCode).toHaveBeenCalled()
+  expect(await button('Install again')).toBeEnabled()
+  vi.mocked(go.VSCode).mockResolvedValue('older')
+  await fireEvent.focus(window)
+  expect(await button('Update the VS Code extension')).toBeEnabled()
+  vi.mocked(go.VSCode).mockResolvedValue('noVSCode')
+  await fireEvent.focus(window)
+  expect(await screen.findByText(/VS Code isn't on this PC/)).toBeInTheDocument()
+  expect(await button('Install the VS Code extension')).toBeDisabled()
 })
 
 const recipe: Recipe = {

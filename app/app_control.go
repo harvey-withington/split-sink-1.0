@@ -341,15 +341,20 @@ func (a *App) SetAIAccess(on bool) error {
 // commandLine is the program for AI tools and scripts, beside the app; "" if it
 // isn't there.
 func commandLine() string {
-	exe, err := os.Executable()
-	if err != nil {
-		return ""
-	}
-	path := filepath.Join(filepath.Dir(exe), instance.CommandLine)
+	path := filepath.Join(appFolder(), instance.CommandLine)
 	if _, err := os.Stat(path); err != nil {
 		return ""
 	}
 	return path
+}
+
+// appFolder is where the app is, with what comes with it.
+func appFolder() string {
+	exe, err := os.Executable()
+	if err != nil {
+		return ""
+	}
+	return filepath.Dir(exe)
 }
 
 // serve lets other programs in until the app quits.

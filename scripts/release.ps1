@@ -26,6 +26,7 @@ $licences = "$bin\THIRD-PARTY-LICENSES.txt"
 $exe = "$bin\SplitSink-release.exe"
 $setup = "$bin\SplitSink-setup.exe"
 $commandLine = "$bin\split-sink.exe"
+$extension = "$bin\split-sink-vscode.vsix"
 
 $channel = $env:SPLITSINK_CHANNEL
 if ($channel -and $channel -notin 'main', 'next') { throw "SPLITSINK_CHANNEL is $channel, not main or next." }
@@ -77,9 +78,11 @@ try {
 
     [void](New-Item -ItemType Directory -Force $bin, $dist)
     Get-Licences | Set-Content $licences
-    Remove-Item $exe, $setup, $commandLine -ErrorAction Ignore
+    Remove-Item $exe, $setup, $commandLine, $extension -ErrorAction Ignore
     $flags = $flags.Replace('VERSION', $version)
     go build -trimpath -ldflags "-s -w $flags" -o $commandLine ./cmd/split-sink
+    npm --prefix $repo run extension 2>&1 | ForEach-Object { "$_" }
+    Move-Item "$dist\split-sink-vscode.vsix" $extension
     if ($env:GOOGLE_CLIENT) { Set-Content $client $env:GOOGLE_CLIENT }
     wails build -m -nsis -trimpath -platform windows/amd64 -ldflags $flags -o (Split-Path $exe -Leaf)
     if (-not (Test-Path $setup)) { throw 'The setup file was not built. See the output above.' }
@@ -92,7 +95,7 @@ try {
     Remove-Item $stage -Recurse -Force -ErrorAction Ignore
     [void](New-Item -ItemType Directory $stage)
     Copy-Item $exe "$stage\$key.exe"
-    Copy-Item $commandLine $stage
+    Copy-Item $commandLine, $extension $stage
     Copy-Item "$repo\LICENSE" "$stage\LICENSE.txt"
     Copy-Item $licences $stage
     Set-Content "$stage\portable" 'While this file is here, Split Sink keeps its settings in a data folder beside it.'

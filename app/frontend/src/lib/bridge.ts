@@ -136,6 +136,9 @@ export interface Service {
   date: string
 }
 
+/** Whether VS Code has the extension that came with the app, as it is there. */
+export type VSCodeStatus = 'notBundled' | 'noVSCode' | 'missing' | 'older' | 'current'
+
 /** Something to ask for a new account. */
 export interface Question {
   option: string
@@ -295,6 +298,9 @@ export interface AppBindings {
   ApproveRecipe(id: string, hash: string): Promise<void>
   ConnectPlace(nickname: string, recipe: string, answers: Record<string, string>): Promise<void>
   Disconnect(nickname: string): Promise<void>
+  VSCode(): Promise<VSCodeStatus>
+  /** Installs or updates the extension. */
+  InstallVSCode(): Promise<VSCodeStatus>
   Services(): Promise<Service[]>
   /** The same, with the newest reports from GitHub. */
   RefreshServices(): Promise<Service[]>

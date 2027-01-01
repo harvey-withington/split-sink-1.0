@@ -70,6 +70,7 @@ over it. Shared pieces are in `src/components/`:
 | `FoldToolbar` | `single`, `disabled?`, `onexpand`, `oncollapse`, `ontogglemode` | Beside any list that folds, with an `Accordion` |
 | `SettingsTabs` | `tabs`, `active`, `onselect` | |
 | `SettingsFold` | `id`, `title`, `summary`, `warn?` | A section of a settings tab; the summary says how it is set |
+| `VSCodeSettings` | none | Installs or updates the VS Code extension, or says what is missing. In `views/settings` |
 | `ConfirmDialog` | none; driven by `confirmAction({ title, message, confirmLabel, danger? })` | Resolves `true`/`false`; Enter confirms, Escape cancels |
 | `Toasts` | none; driven by `showToast(message, kind)` | Errors stay until dismissed. An open dialog holds its own, or they couldn't be clicked |
 | `StatusMark` | `status` | A symbol and a word, never colour alone |

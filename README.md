@@ -72,6 +72,12 @@ A project in git needs an online copy to be safe, and to reach your other PCs. U
 uses the login that Git has, or that of the `gh` tool. If there is none, Git opens a
 window to sign in. **Change…** moves a project to another online copy.
 
+### In VS Code
+
+Settings, General has a button that installs the VS Code extension, which comes with the
+app. It shows where a project's folders go, and syncs from the editor. After an update of
+Split Sink, the same place says if the extension has one too.
+
 ### On another PC
 
 The project file goes to git with everything else, and says which folder is where in

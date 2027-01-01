@@ -25,6 +25,7 @@ Unicode true
 !define UNINST_KEY_NAME "${APP_KEY}"
 !define PRODUCT_EXECUTABLE "${APP_KEY}.exe"
 !define COMMAND_LINE "split-sink.exe"
+!define EXTENSION "split-sink-vscode.vsix"
 
 !include "wails_tools.nsh"
 !include "MUI2.nsh"
@@ -119,6 +120,7 @@ Section "Split Sink" SecCore
     Rename "$INSTDIR\${NEW_EXECUTABLE}" "$INSTDIR\${PRODUCT_EXECUTABLE}"
     File "/oname=LICENSE.txt" "..\..\..\..\LICENSE"
     File "..\..\bin\${LICENCES}"
+    File "..\..\bin\${EXTENSION}"
     # An AI tool may be using it. Windows lets it be renamed even then.
     Delete "$INSTDIR\${COMMAND_LINE}.old"
     Rename "$INSTDIR\${COMMAND_LINE}" "$INSTDIR\${COMMAND_LINE}.old"
@@ -205,6 +207,7 @@ Section "uninstall"
     Delete /REBOOTOK "$INSTDIR\${COMMAND_LINE}.old"
     Delete "$INSTDIR\LICENSE.txt"
     Delete "$INSTDIR\${LICENCES}"
+    Delete "$INSTDIR\${EXTENSION}"
     Delete "$INSTDIR\uninstall.exe"
     SetOutPath $TEMP # or the folder would be in use
     RMDir "$INSTDIR"

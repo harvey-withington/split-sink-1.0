@@ -43,7 +43,8 @@ Go code is in `app/internal/`. `main.go` and `app.go` join it to Wails.
 - `vscode/` is the VS Code extension. It is a client of the same pipe, uses the app's
   words and tree rules from `app/frontend/src/lib`, and has its own words in `en.json`
   under `vscode.` (those of its manifest are in `package.nls.json`). After a change, try
-  it in the real editor with `vscode/test/inside.mjs`.
+  it in the real editor with `vscode/test/inside.mjs`. It comes in the setup file, and
+  `internal/vscode` installs it from Settings.
 - `instance` has the app's name, keys and settings folder. The branch `next` builds
   Split Sink Next, which shares none of them with the everyday app: never write
   `SplitSink` anywhere else.
